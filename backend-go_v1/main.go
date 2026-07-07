@@ -19,13 +19,30 @@ import (
 	"github.com/joho/godotenv"
 
 	"server_v1/db"
+	"server_v1/internal/apikey"
+	"server_v1/internal/lws"
+	appMiddleware "server_v1/internal/middleware"
 	"server_v1/internal/org"
 	"server_v1/internal/postgres"
+	"server_v1/internal/wallet"
 )
 
 type config struct {
 	DatabaseURL string `env:"DATABASE_URL,required"`
 	Port        string `env:"PORT"            envDefault:"3000"`
+	LWSURL      string `env:"LWS_URL,required"`
+}
+
+// stubKMSClient is a no-op KMS used until a concrete provider is chosen (D6).
+// Encrypt and Decrypt are identity functions — not for production use.
+type stubKMSClient struct{}
+
+func (s *stubKMSClient) Encrypt(_ context.Context, _ string, plaintext []byte) ([]byte, error) {
+	return plaintext, nil
+}
+
+func (s *stubKMSClient) Decrypt(_ context.Context, _ string, ciphertext []byte) ([]byte, error) {
+	return ciphertext, nil
 }
 
 func loadConfig() (config, error) {
@@ -49,11 +66,18 @@ func runMigrations(databaseURL string) error {
 	return nil
 }
 
-func newRouter(pool *pgxpool.Pool) http.Handler {
+func newRouter(pool *pgxpool.Pool, cfg config) http.Handler {
 	queries := db.New(pool)
 
 	orgSvc := org.NewService(queries)
 	orgHandler := org.NewHandler(orgSvc)
+
+	lwsClient := lws.NewClient(cfg.LWSURL)
+	walletSvc := wallet.NewService(queries, &stubKMSClient{}, lwsClient)
+	walletHandler := wallet.NewHandler(walletSvc)
+
+	apiKeySvc := apikey.NewService(queries)
+	apiKeyHandler := apikey.NewHandler(apiKeySvc)
 
 	r := chi.NewRouter()
 
@@ -65,6 +89,7 @@ func newRouter(pool *pgxpool.Pool) http.Handler {
 
 	r.Route("/api", func(r chi.Router) {
 		r.Route("/v1", func(r chi.Router) {
+			r.Use(appMiddleware.RequireAPIKey(apiKeySvc))
 			r.Get("/hello", func(w http.ResponseWriter, r *http.Request) {
 				w.Write([]byte("Hello"))
 			})
@@ -74,6 +99,12 @@ func newRouter(pool *pgxpool.Pool) http.Handler {
 	r.Route("/internal", func(r chi.Router) {
 		r.Route("/v1", func(r chi.Router) {
 			r.Post("/organisation", orgHandler.CreateOrganisation)
+			r.Post("/wallet", walletHandler.CreateWallet)
+			r.Get("/wallet/{id}", walletHandler.GetWallet)
+			r.Get("/wallets/{orgID}", walletHandler.ListWalletsByOrg)
+			r.Post("/apikey", apiKeyHandler.CreateAPIKey)
+			r.Delete("/apikey/{id}", apiKeyHandler.RevokeAPIKey)
+			r.Get("/apikeys/{orgID}", apiKeyHandler.ListAPIKeys)
 		})
 	})
 
@@ -102,7 +133,7 @@ func main() {
 
 	addr := ":" + cfg.Port
 	slog.Info("server starting", "addr", addr)
-	if err := http.ListenAndServe(addr, newRouter(pool)); err != nil {
+	if err := http.ListenAndServe(addr, newRouter(pool, cfg)); err != nil {
 		slog.Error("server exited", "err", err)
 		os.Exit(1)
 	}
