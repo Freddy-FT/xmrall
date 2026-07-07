@@ -8,6 +8,15 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ApiKey struct {
+	ID            string             `json:"id"`
+	OrgID         string             `json:"org_id"`
+	TokenHash     string             `json:"token_hash"`
+	DisplayPrefix string             `json:"display_prefix"`
+	RevokedAt     pgtype.Timestamptz `json:"revoked_at"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+}
+
 type Organisation struct {
 	ID        string             `json:"id"`
 	Name      string             `json:"name"`

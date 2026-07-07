@@ -9,10 +9,14 @@ import (
 )
 
 type Querier interface {
+	CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (ApiKey, error)
 	CreateOrganisation(ctx context.Context, arg CreateOrganisationParams) (Organisation, error)
 	CreateWallet(ctx context.Context, arg CreateWalletParams) (Wallet, error)
+	GetAPIKeyByHash(ctx context.Context, tokenHash string) (ApiKey, error)
 	GetWallet(ctx context.Context, id string) (Wallet, error)
+	ListAPIKeysByOrg(ctx context.Context, orgID string) ([]ApiKey, error)
 	ListWalletsByOrg(ctx context.Context, orgID string) ([]Wallet, error)
+	RevokeAPIKey(ctx context.Context, id string) (ApiKey, error)
 }
 
 var _ Querier = (*Queries)(nil)
