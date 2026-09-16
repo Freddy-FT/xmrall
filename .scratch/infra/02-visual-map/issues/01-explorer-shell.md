@@ -19,3 +19,5 @@ no product imports, CDN-only external ref), Spec pass after fixing review
 findings (context placeholder no longer shows Go touching the Django DB,
 dangling `django_client` class removed, state/gaps placeholders themed,
 disabled 9.1–9.5 sub-nav chrome added as the ticket-05 seam).
+
+**Owner note:** Skip all test/verification passes for this work — no test runs, no smoke pass, no typechecking. Eyeball the rendered page only.

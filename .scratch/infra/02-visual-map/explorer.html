@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>xmrall — System Map Explorer (shell)</title>
 <!--
-  Ticket 01: navigable shell only. Placeholder diagrams are intentional;
-  real content arrives with tickets 02-08 in tab order.
+  Ticket 01: navigable shell. Ticket 02: real context + deployment diagrams
+  (other tabs keep placeholders until tickets 03-08 land in tab order).
   Extension points for later tickets:
     - CSS vars --django / --go / --sidecar / --db (ticket 01 theme)
     - <aside id="detail-panel"> mount point (ticket 07 learning cards)
@@ -160,28 +160,50 @@
 
   <section role="tabpanel" id="panel-context" data-tab="context" class="active" aria-labelledby="tab-context" tabindex="0">
     <h2><span class="tab-index">1 / 11 ·</span> Context</h2>
-    <div class="diagram"><pre class="mermaid" data-diagram="context">%% Placeholder (ticket 02 draws the real context diagram)
+    <div class="diagram"><pre class="mermaid" data-diagram="context">%% Context — whole-system view (system map sections 1-2).
+%% Actors: Merchant human, Merchant server/app, Monero chain.
+%% Services: Django control plane + Go payment engine, each with its own Postgres.
+%% Sidecars: Redis, monero-lws, monerod, KMS stub. Canonical terms only:
+%% Organisation (never Org), Wallet = tracking record, Payment (never transaction),
+%% Webhook = delivery row, go_client gateway. IDs: org_uuid wallet_uuid invoice_uuid
+%% (exact org_&lt;uuid&gt; forms in the caption below).
 flowchart LR
-  merchant["merchant human"] --> shop["merchant server"]
-  shop --> django["Django control plane"]
-  django --> go_client["go_client"]
-  go_client --> goengine["Go payment engine"]
-  django --> djangodb[("Django Postgres")]
-  goengine --> godb[("Go Postgres")]
-  goengine --> lws["monero-lws"]
-  lws --> chain["Monero chain"]
-  goengine --> redis["Redis"]
-  goengine --> kms["KMS stub"]
+  merchant["Merchant human"]
+  mserver["Merchant server/app"]
+  chain["Monero chain"]
+  django["Django control plane<br/>frontend-django_v1"]
+  goclient["go_client<br/>core/go_client.py (D4)"]
+  goeng["Go payment engine<br/>backend-go_v1"]
+  djangodb[("Django Postgres<br/>xmrall_django")]
+  godb[("Go Postgres<br/>xmrall_go + River jobs")]
+  redis["Redis 7<br/>rate-limit counters"]
+  lws["monero-lws"]
+  monerod["monerod (pruned)"]
+  kms["KMS stub<br/>stubKMSClient (D6)"]
+  merchant -->|"HTTPS browser :8000 dashboard"| django
+  mserver -->|"HTTPS POST /api/v1/invoices Bearer xmr_live_ + Idempotency-Key"| goeng
+  goeng -->|"Webhook delivery row POST HMAC-SHA256 X-XMRAll-Signature"| mserver
+  django -->|"views call go_client only"| goclient
+  goclient -->|"POST /internal/v1/organisation + /internal/v1/wallet trusted net"| goeng
+  django -->|"Postgres wire"| djangodb
+  goeng -->|"Postgres wire"| godb
+  goeng -->|"Redis RESP rl:org:min"| redis
+  goeng -->|"LWS REST /add_account /get_address_txs"| lws
+  lws -->|"transactions Payment one per tx"| goeng
+  monerod -->|"ZeroMQ push"| lws
+  chain -->|"p2p chain data"| monerod
+  goeng -->|"KMSClient Encrypt stub = plaintext (D6)"| kms
+  djangodb -.->|"no shared DB no cross-DB FKs org_uuid wallet_uuid invoice_uuid correlation"| godb
   classDef django fill:#134e4a,stroke:#2dd4bf,color:#e6edf3
   classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
   classDef side fill:#242b33,stroke:#8b949e,color:#9aa7b2
   classDef db fill:#2e1065,stroke:#a78bfa,color:#e6edf3
-  class django,go_client django
-  class goengine go
-  class merchant,shop,lws,chain,redis,kms side
+  class django,goclient django
+  class goeng go
+  class merchant,mserver,chain,lws,monerod,redis,kms side
   class djangodb,godb db</pre></div>
     <div class="diagram-error" role="alert"></div>
-    <p class="placeholder-note">Placeholder diagram — real context content arrives with ticket 02.</p>
+    <p class="placeholder-note">Whole system (system map §§1–2): the Merchant human uses the Django dashboard; the Merchant server/app calls <code>POST /api/v1/invoices</code> and receives the Webhook delivery row (<code>X-XMRAll-Signature</code>). All Django→Go traffic funnels through <code>core/go_client.py</code> (D4) onto <code>POST /internal/v1/organisation</code> and <code>POST /internal/v1/wallet</code> (trusted net, no auth middleware). IDs <code>org_&lt;uuid&gt;</code>, <code>wallet_&lt;uuid&gt;</code>, <code>invoice_&lt;uuid&gt;</code> correlate across the two databases — never a cross-DB foreign key. LWS endpoints used: <code>/add_account</code>, <code>/remove_account</code>, <code>/rescan_account</code>, <code>/get_address_txs</code>. Clickable learning cards arrive with ticket 07.</p>
   </section>
 
   <section role="tabpanel" id="panel-data-split" data-tab="data-split" aria-labelledby="tab-data-split" tabindex="0" hidden>
@@ -237,24 +259,39 @@ flowchart LR
 
   <section role="tabpanel" id="panel-deployment" data-tab="deployment" aria-labelledby="tab-deployment" tabindex="0" hidden>
     <h2><span class="tab-index">5 / 11 ·</span> Deployment</h2>
-    <div class="diagram"><pre class="mermaid" data-diagram="deployment">%% Placeholder (ticket 02 draws the real deployment diagram)
+    <div class="diagram"><pre class="mermaid" data-diagram="deployment">%% Deployment — docker compose topology (system map section 3 + docker-compose.yml).
+%% Five containers on one bridge network xmrall. Host ports on node labels.
+%% Volumes are cylinders. Go binary needs rebuild; Django hot-reloads.
 flowchart TB
-  compose["docker compose network"]
-  compose --> django["django :8000"]
-  compose --> goengine["go :3001 -&gt; :3000"]
-  compose --> djangodb[("django-db :5434")]
-  compose --> godb[("go-db :5433")]
-  compose --> redis["redis (no host port)"]
+  subgraph xmrallNet["docker compose network xmrall - bridge"]
+    direction TB
+    djangodbC[("django-db<br/>postgres:16-alpine<br/>host 5434 -&gt; 5432")]
+    godbC[("go-db<br/>postgres:16-alpine<br/>host 5433 -&gt; 5432")]
+    redisC["redis<br/>redis:7-alpine<br/>no host port"]
+    djangoC["django<br/>host 8000 -&gt; 8000<br/>config.settings.docker"]
+    goC["go<br/>host 3001 -&gt; 3000<br/>PORT 3000"]
+  end
+  djangoVol[("django-db-data")]
+  goVol[("go-db-data")]
+  rebuildNote["Go binary needs rebuild: docker compose up --build - Django hot-reloads via volume mount"]
+  djangodbC ---|"volume /var/lib/postgresql/data xmrall_django"| djangoVol
+  godbC ---|"volume /var/lib/postgresql/data xmrall_go"| goVol
+  djangoC -->|"DB_HOST=django-db Postgres wire"| djangodbC
+  goC -->|"DATABASE_URL go-db:5432/xmrall_go"| godbC
+  goC -->|"REDIS_URL redis:6379 RATE_LIMIT_RPM 60 POLL_INTERVAL 30s"| redisC
+  djangoC -->|"GO_SERVICE_URL http://go:3000"| goC
+  rebuildNote -.-> goC
+  rebuildNote -.-> djangoC
   classDef django fill:#134e4a,stroke:#2dd4bf,color:#e6edf3
   classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
   classDef side fill:#242b33,stroke:#8b949e,color:#9aa7b2
   classDef db fill:#2e1065,stroke:#a78bfa,color:#e6edf3
-  class django,compose django
-  class goengine go
-  class redis side
-  class djangodb,godb db</pre></div>
+  class djangoC django
+  class goC go
+  class redisC,rebuildNote side
+  class djangodbC,godbC,djangoVol,goVol db</pre></div>
     <div class="diagram-error" role="alert"></div>
-    <p class="placeholder-note">Placeholder diagram — real deployment content arrives with ticket 02.</p>
+    <p class="placeholder-note"><code>docker compose up</code> starts five containers on the <code>xmrall</code> bridge network: <code>django-db</code> (host 5434→container 5432, volume <code>django-db-data</code> for <code>xmrall_django</code>), <code>go-db</code> (host 5433→5432, volume <code>go-db-data</code> for <code>xmrall_go</code>), <code>redis</code> (no published host port, healthcheck <code>redis-cli ping</code>), <code>django</code> (8000→8000, <code>DJANGO_SETTINGS_MODULE=config.settings.docker</code>, <code>GO_SERVICE_URL=http://go:3000</code>), <code>go</code> (host 3001→container 3000, <code>REDIS_URL=redis://redis:6379</code>, <code>RATE_LIMIT_RPM=60</code>, <code>POLL_INTERVAL=30s</code>, <code>LWS_URL</code> dummy <code>http://localhost:1234</code> locally). Go is a compiled binary — rerun <code>docker compose up --build</code> after Go changes; Django source is volume-mounted (<code>./frontend-django_v1:/app</code>) so it hot-reloads. Migrations run automatically on startup for both services; copy <code>.env.example</code> to <code>.env</code> before first boot.</p>
   </section>
 
   <section role="tabpanel" id="panel-components" data-tab="components" aria-labelledby="tab-components" tabindex="0" hidden>
