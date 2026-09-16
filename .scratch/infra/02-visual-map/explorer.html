@@ -1111,6 +1111,9 @@ flowchart LR
   } catch (e) { /* file:// storage may be unavailable — in-memory zoom still works */ }
   function paintZoom() {
     Array.prototype.forEach.call(document.querySelectorAll(".diagram svg"), function (svg) {
+      // Mermaid stamps its own inline max-width on every rendered SVG —
+      // drop it so nothing caps the diagram below panel width.
+      svg.removeAttribute("style");
       svg.style.width = Math.round(zoom * 100) + "%";
       svg.style.maxWidth = "none";
       svg.style.height = "auto";
