@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>xmrall — System Map Explorer (shell)</title>
+<!--
+  Ticket 01: navigable shell only. Placeholder diagrams are intentional;
+  real content arrives with tickets 02-08 in tab order.
+  Extension points for later tickets:
+    - CSS vars --django / --go / --sidecar / --db (ticket 01 theme)
+    - <aside id="detail-panel"> mount point (ticket 07 learning cards)
+    - <input id="global-search"> wiring (ticket 08 search index)
+    - data-diagram attributes per panel for gap badges (ticket 08)
+-->
+<style>
+  :root {
+    --bg: #0f1419;
+    --bg-raised: #161d24;
+    --bg-hover: #1e2731;
+    --ink: #e6edf3;
+    --ink-dim: #9aa7b2;
+    --line: #2b3642;
+    --django: #2dd4bf;   /* Django control plane */
+    --go: #fb923c;       /* Go payment engine */
+    --sidecar: #8b949e;  /* muted: Redis, monero-lws, monerod, KMS stub */
+    --db: #a78bfa;       /* both Postgres databases */
+    --gap: #f87171;      /* Known-Gap warning badges (ticket 08) */
+    --focus: #58a6ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  header {
+    padding: 1rem 1.25rem 0.5rem;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-raised);
+  }
+  header h1 { font-size: 1.15rem; margin: 0 0 0.25rem; }
+  header p { margin: 0 0 0.75rem; color: var(--ink-dim); font-size: 0.9rem; }
+  .toolbar {
+    display: flex; gap: 0.5rem; align-items: center;
+    padding: 0.6rem 1.25rem;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-raised);
+    flex-wrap: wrap;
+  }
+  .toolbar button {
+    background: var(--bg-hover); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 6px;
+    padding: 0.35rem 0.8rem; cursor: pointer; font-size: 0.9rem;
+  }
+  .toolbar button:hover:not(:disabled) { border-color: var(--focus); }
+  .toolbar button:disabled { opacity: 0.4; cursor: default; }
+  #position-label { color: var(--ink-dim); font-size: 0.85rem; margin-left: auto; }
+  #global-search {
+    background: var(--bg); color: var(--ink-dim);
+    border: 1px dashed var(--line); border-radius: 6px;
+    padding: 0.35rem 0.6rem; font-size: 0.9rem; min-width: 12rem;
+  }
+  nav[role="tablist"] {
+    display: flex; gap: 0.25rem; overflow-x: auto;
+    padding: 0.6rem 1.25rem 0;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-raised);
+  }
+  nav[role="tablist"] button {
+    background: transparent; color: var(--ink-dim);
+    border: 1px solid transparent; border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    padding: 0.5rem 0.75rem; cursor: pointer;
+    font-size: 0.88rem; white-space: nowrap;
+  }
+  nav[role="tablist"] button[aria-selected="true"] {
+    background: var(--bg); color: var(--ink);
+    border-color: var(--line);
+  }
+  nav[role="tablist"] button:hover { color: var(--ink); }
+  nav[role="tablist"] button:focus-visible,
+  .toolbar button:focus-visible {
+    outline: 2px solid var(--focus); outline-offset: 1px;
+  }
+  main { padding: 1.25rem; max-width: 72rem; margin: 0 auto; }
+  section[role="tabpanel"] { display: none; }
+  section[role="tabpanel"].active { display: block; }
+  section[role="tabpanel"] h2 { margin-top: 0; font-size: 1.05rem; }
+  section[role="tabpanel"] h2 .tab-index { color: var(--ink-dim); font-weight: normal; }
+  .diagram {
+    background: var(--bg-raised);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 1rem; min-height: 12rem; overflow-x: auto;
+  }
+  .diagram svg { max-width: 100%; height: auto; }
+  .diagram-error {
+    color: var(--gap); border: 1px solid var(--gap);
+    border-radius: 6px; padding: 0.75rem; display: none;
+  }
+  .placeholder-note { color: var(--ink-dim); font-size: 0.85rem; margin-top: 0.75rem; }
+  .legend { display: flex; gap: 1rem; flex-wrap: wrap; margin: 0 0 1rem; padding: 0; list-style: none; font-size: 0.85rem; color: var(--ink-dim); }
+  .legend .swatch { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 3px; margin-right: 0.35rem; vertical-align: baseline; }
+  .subnav { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0 0 0.9rem; }
+  .subnav button {
+    background: transparent; color: var(--ink-dim);
+    border: 1px dashed var(--line); border-radius: 6px;
+    padding: 0.3rem 0.65rem; font-size: 0.83rem; cursor: default;
+  }
+  footer {
+    border-top: 1px solid var(--line); color: var(--ink-dim);
+    font-size: 0.82rem; padding: 1rem 1.25rem 2rem;
+  }
+  @media (max-width: 48rem) {
+    #position-label { margin-left: 0; }
+    main { padding: 0.75rem; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>xmrall — System Map Explorer</h1>
+  <p>Personal learning canvas. Tabs follow the guided progression: Context &rarr; two-database split &rarr; gateway funnel &rarr; money flow &rarr; the rest &rarr; Gaps and Decisions.</p>
+</header>
+
+<div class="toolbar">
+  <button id="prev-btn" type="button">&larr; Prev</button>
+  <button id="next-btn" type="button">Next &rarr;</button>
+  <span id="position-label" aria-live="polite"></span>
+  <!-- Ticket 08 will wire this up; disabled until the search index exists. -->
+  <input id="global-search" type="search" placeholder="Search (arrives with ticket 08)" disabled aria-label="Global search (not yet implemented)">
+</div>
+
+<!-- Guided-progression tab order (spec Implementation Decisions + ticket 01):
+     Context -> Data Split -> Gateway Funnel -> Money Flow -> the rest -> Gaps and Decisions.
+     data-tab ids are stable anchors for later tickets (search jumps, gap return-links). -->
+<nav role="tablist" aria-label="Diagram sets">
+  <button role="tab" id="tab-context"     data-tab="context"      aria-selected="true"  aria-controls="panel-context">1 · Context</button>
+  <button role="tab" id="tab-data-split"  data-tab="data-split"   aria-selected="false" aria-controls="panel-data-split">2 · Data Split</button>
+  <button role="tab" id="tab-gateway"     data-tab="gateway"      aria-selected="false" aria-controls="panel-gateway">3 · Gateway Funnel</button>
+  <button role="tab" id="tab-money-flow"  data-tab="money-flow"   aria-selected="false" aria-controls="panel-money-flow">4 · Money Flow</button>
+  <button role="tab" id="tab-deployment"  data-tab="deployment"   aria-selected="false" aria-controls="panel-deployment">5 · Deployment</button>
+  <button role="tab" id="tab-components"  data-tab="components"   aria-selected="false" aria-controls="panel-components">6 · Components</button>
+  <button role="tab" id="tab-flows"       data-tab="flows"        aria-selected="false" aria-controls="panel-flows">7 · End-to-End Flows</button>
+  <button role="tab" id="tab-middleware"  data-tab="middleware"   aria-selected="false" aria-controls="panel-middleware">8 · Middleware Chain</button>
+  <button role="tab" id="tab-webhook"     data-tab="webhook-life" aria-selected="false" aria-controls="panel-webhook-life">9 · Webhook Lifecycle</button>
+  <button role="tab" id="tab-invoice"     data-tab="invoice-tree" aria-selected="false" aria-controls="panel-invoice-tree">10 · Invoice Derivation</button>
+  <button role="tab" id="tab-gaps"        data-tab="gaps"         aria-selected="false" aria-controls="panel-gaps">11 · Gaps and Decisions</button>
+</nav>
+
+<main>
+  <ul class="legend" aria-label="Color legend">
+    <li><span class="swatch" style="background: var(--django)"></span>Django control plane</li>
+    <li><span class="swatch" style="background: var(--go)"></span>Go payment engine</li>
+    <li><span class="swatch" style="background: var(--sidecar)"></span>Sidecars (muted)</li>
+    <li><span class="swatch" style="background: var(--db)"></span>Postgres databases</li>
+  </ul>
+
+  <section role="tabpanel" id="panel-context" data-tab="context" class="active" aria-labelledby="tab-context" tabindex="0">
+    <h2><span class="tab-index">1 / 11 ·</span> Context</h2>
+    <div class="diagram"><pre class="mermaid" data-diagram="context">%% Placeholder (ticket 02 draws the real context diagram)
+flowchart LR
+  merchant["merchant human"] --> shop["merchant server"]
+  shop --> django["Django control plane"]
+  django --> go_client["go_client"]
+  go_client --> goengine["Go payment engine"]
+  django --> djangodb[("Django Postgres")]
+  goengine --> godb[("Go Postgres")]
+  goengine --> lws["monero-lws"]
+  lws --> chain["Monero chain"]
+  goengine --> redis["Redis"]
+  goengine --> kms["KMS stub"]
+  classDef django fill:#134e4a,stroke:#2dd4bf,color:#e6edf3
+  classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
+  classDef side fill:#242b33,stroke:#8b949e,color:#9aa7b2
+  classDef db fill:#2e1065,stroke:#a78bfa,color:#e6edf3
+  class django,go_client django
+  class goengine go
+  class merchant,shop,lws,chain,redis,kms side
+  class djangodb,godb db</pre></div>
+    <div class="diagram-error" role="alert"></div>
+    <p class="placeholder-note">Placeholder diagram — real context content arrives with ticket 02.</p>
+  </section>
+
+  <section role="tabpanel" id="panel-data-split" data-tab="data-split" aria-labelledby="tab-data-split" tabindex="0" hidden>
+    <h2><span class="tab-index">2 / 11 ·</span> Data Split — two databases, no shared keys</h2>
+    <div class="diagram"><pre class="mermaid" data-diagram="data-split">%% Placeholder (ticket 03 draws the real ER split)
+flowchart LR
+  subgraph djangoDB["Django DB (control plane)"]
+    org["Organisation org_&lt;uuid&gt;"]
+  end
+  subgraph goDB["Go DB (payment plane)"]
+    wallet["Wallet wallet_&lt;uuid&gt;"]
+  end
+  org -. "mirror via sync, never a FK" .-> wallet
+  classDef django fill:#134e4a,stroke:#2dd4bf,color:#e6edf3
+  classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
+  class org django
+  class wallet go</pre></div>
+    <div class="diagram-error" role="alert"></div>
+    <p class="placeholder-note">Placeholder diagram — real ER split arrives with ticket 03.</p>
+  </section>
+
+  <section role="tabpanel" id="panel-gateway" data-tab="gateway" aria-labelledby="tab-gateway" tabindex="0" hidden>
+    <h2><span class="tab-index">3 / 11 ·</span> Gateway Funnel — <code>go_client</code></h2>
+    <div class="diagram"><pre class="mermaid" data-diagram="gateway">%% Placeholder (ticket 04 draws the real funnel + middleware chain)
+flowchart LR
+  views["Django views"] --> go_client["go_client"]
+  go_client --> internal["POST /internal/v1/..."]
+  internal --> goengine["Go payment engine"]
+  classDef django fill:#134e4a,stroke:#2dd4bf,color:#e6edf3
+  classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
+  class views,go_client,internal django
+  class goengine go</pre></div>
+    <div class="diagram-error" role="alert"></div>
+    <p class="placeholder-note">Placeholder diagram — real funnel arrives with ticket 04.</p>
+  </section>
+
+  <section role="tabpanel" id="panel-money-flow" data-tab="money-flow" aria-labelledby="tab-money-flow" tabindex="0" hidden>
+    <h2><span class="tab-index">4 / 11 ·</span> Money Flow — Payment detection &rarr; Webhook</h2>
+    <div class="diagram"><pre class="mermaid" data-diagram="money-flow">%% Placeholder (tickets 05-06 draw the real core loop + poller detail)
+flowchart LR
+  chain["Monero chain"] --> lws["monero-lws"]
+  lws --> goengine["Go payment engine"]
+  goengine --> payment["Payment"]
+  payment --> webhook["Webhook delivery row"]
+  webhook --> shop["merchant server"]
+  classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
+  classDef side fill:#242b33,stroke:#8b949e,color:#9aa7b2
+  class goengine,payment,webhook go
+  class chain,lws,shop side</pre></div>
+    <div class="diagram-error" role="alert"></div>
+    <p class="placeholder-note">Placeholder diagram — real money-flow content arrives with tickets 05–06.</p>
+  </section>
+
+  <section role="tabpanel" id="panel-deployment" data-tab="deployment" aria-labelledby="tab-deployment" tabindex="0" hidden>
+    <h2><span class="tab-index">5 / 11 ·</span> Deployment</h2>
+    <div class="diagram"><pre class="mermaid" data-diagram="deployment">%% Placeholder (ticket 02 draws the real deployment diagram)
+flowchart TB
+  compose["docker compose network"]
+  compose --> django["django :8000"]
+  compose --> goengine["go :3001 -&gt; :3000"]
+  compose --> djangodb[("django-db :5434")]
+  compose --> godb[("go-db :5433")]
+  compose --> redis["redis (no host port)"]
+  classDef django fill:#134e4a,stroke:#2dd4bf,color:#e6edf3
+  classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
+  classDef side fill:#242b33,stroke:#8b949e,color:#9aa7b2
+  classDef db fill:#2e1065,stroke:#a78bfa,color:#e6edf3
+  class django,compose django
+  class goengine go
+  class redis side
+  class djangodb,godb db</pre></div>
+    <div class="diagram-error" role="alert"></div>
+    <p class="placeholder-note">Placeholder diagram — real deployment content arrives with ticket 02.</p>
+  </section>
+
+  <section role="tabpanel" id="panel-components" data-tab="components" aria-labelledby="tab-components" tabindex="0" hidden>
+    <h2><span class="tab-index">6 / 11 ·</span> Components</h2>
+    <div class="diagram"><pre class="mermaid" data-diagram="components">%% Placeholder (ticket 03 draws the real component sheets)
+flowchart LR
+  subgraph dj["Django"]
+    views["views (thin)"] --> services["services.py"]
+    services --> go_client["go_client"]
+  end
+  subgraph goS["Go"]
+    handlers["handlers"] --> domain["wallet / org / lws"]
+  end
+  go_client -. "HTTP /internal/v1/" .-> handlers
+  classDef django fill:#134e4a,stroke:#2dd4bf,color:#e6edf3
+  classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
+  class views,services,go_client django
+  class handlers,domain go</pre></div>
+    <div class="diagram-error" role="alert"></div>
+    <p class="placeholder-note">Placeholder diagram — real component sheets arrive with ticket 03.</p>
+  </section>
+
+  <section role="tabpanel" id="panel-flows" data-tab="flows" aria-labelledby="tab-flows" tabindex="0" hidden>
+    <h2><span class="tab-index">7 / 11 ·</span> End-to-End Flows</h2>
+    <!-- Per-flow sub-navigation chrome (ticket 05 fills in sequences 9.1-9.5). -->
+    <div class="subnav" role="group" aria-label="Flows (not yet implemented)">
+      <button type="button" disabled>9.1 Signup mirror</button>
+      <button type="button" disabled>9.2 Wallet onboarding</button>
+      <button type="button" disabled>9.3 Invoice creation</button>
+      <button type="button" disabled>9.4 Payment → Webhook</button>
+      <button type="button" disabled>9.5 Credentials &amp; config</button>
+    </div>
+    <div class="diagram"><pre class="mermaid" data-diagram="flows">%% Placeholder (ticket 05 draws sequences 9.1-9.5 with sub-navigation)
+sequenceDiagram
+  participant Shop as merchant server
+  participant Django as Django control plane
+  participant Go as Go payment engine
+  Shop-&gt;&gt;Django: signup
+  Django-&gt;&gt;Go: POST /internal/v1/organisation
+  Go--&gt;&gt;Django: 201 mirror row</pre></div>
+    <div class="diagram-error" role="alert"></div>
+    <p class="placeholder-note">Placeholder diagram — real sequences arrive with ticket 05.</p>
+  </section>
+
+  <section role="tabpanel" id="panel-middleware" data-tab="middleware" aria-labelledby="tab-middleware" tabindex="0" hidden>
+    <h2><span class="tab-index">8 / 11 ·</span> Middleware Chain</h2>
+    <div class="diagram"><pre class="mermaid" data-diagram="middleware">%% Placeholder (ticket 04 draws the real stacked-bars chain)
+flowchart TB
+  bearer["Bearer validation"] --> ratelimit["Redis rate limiting"]
+  ratelimit --> handler["handler"]
+  classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
+  class bearer,ratelimit,handler go</pre></div>
+    <div class="diagram-error" role="alert"></div>
+    <p class="placeholder-note">Placeholder diagram — real middleware chain arrives with ticket 04.</p>
+  </section>
+
+  <section role="tabpanel" id="panel-webhook-life" data-tab="webhook-life" aria-labelledby="tab-webhook" tabindex="0" hidden>
+    <h2><span class="tab-index">9 / 11 ·</span> Webhook Lifecycle</h2>
+    <div class="diagram"><pre class="mermaid" data-diagram="webhook-life">%% Placeholder (ticket 06 draws the real state machine)
+stateDiagram-v2
+  [*] --> pending
+  pending --> delivered : merchant webhook fires
+  pending --> failed : retry schedule exhausted
+  classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
+  classDef side fill:#242b33,stroke:#8b949e,color:#9aa7b2
+  class pending,delivered,failed go</pre></div>
+    <div class="diagram-error" role="alert"></div>
+    <p class="placeholder-note">Placeholder diagram — real state machine arrives with ticket 06.</p>
+  </section>
+
+  <section role="tabpanel" id="panel-invoice-tree" data-tab="invoice-tree" aria-labelledby="tab-invoice" tabindex="0" hidden>
+    <h2><span class="tab-index">10 / 11 ·</span> Invoice Derivation</h2>
+    <div class="diagram"><pre class="mermaid" data-diagram="invoice-tree">%% Placeholder (ticket 06 draws the real derivation tree)
+flowchart TB
+  sum["SUM(Payment rows)"] --> decision{"covers amount due?"}
+  decision -- yes --> paid["paid"]
+  decision -- no --> partial["partially paid"]
+  classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
+  class sum,decision,paid,partial go</pre></div>
+    <div class="diagram-error" role="alert"></div>
+    <p class="placeholder-note">Placeholder diagram — real derivation tree arrives with ticket 06.</p>
+  </section>
+
+  <section role="tabpanel" id="panel-gaps" data-tab="gaps" aria-labelledby="tab-gaps" tabindex="0" hidden>
+    <h2><span class="tab-index">11 / 11 ·</span> Gaps and Decisions</h2>
+    <div class="diagram"><pre class="mermaid" data-diagram="gaps">%% Placeholder (ticket 08 draws the real gaps overlay + D1-D13 index)
+flowchart LR
+  gaps["Known Gaps (warning badges)"] --> affected["affected diagrams"]
+  decisions["Decisions D1-D13"] --> affected
+  classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
+  classDef side fill:#242b33,stroke:#8b949e,color:#9aa7b2
+  class gaps,decisions side
+  class affected go</pre></div>
+    <div class="diagram-error" role="alert"></div>
+    <p class="placeholder-note">Placeholder diagram — real gaps content arrives with ticket 08.</p>
+  </section>
+</main>
+
+<aside id="detail-panel" hidden aria-label="Learning card detail"></aside>
+
+<footer>
+  Source-of-truth precedence: <code>CONTEXT.md</code> &gt; <code>docs/DECISIONS.md</code> &gt; <code>docs/DOMAIN-MODEL.md</code> &gt; <code>docs/ARCHITECTURE.md</code> &gt; code. Conflicts found while authoring are flagged in the Gaps and Decisions tab, never silently resolved.
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var ORDER = ["context", "data-split", "gateway", "money-flow",
+               "deployment", "components", "flows", "middleware",
+               "webhook-life", "invoice-tree", "gaps"];
+
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  var panels = {};
+  Array.prototype.forEach.call(document.querySelectorAll('[role="tabpanel"]'), function (p) {
+    panels[p.getAttribute("data-tab")] = p;
+  });
+
+  var rendered = {};
+  var prevBtn = document.getElementById("prev-btn");
+  var nextBtn = document.getElementById("next-btn");
+  var positionLabel = document.getElementById("position-label");
+
+  function currentId() {
+    var sel = document.querySelector('[role="tab"][aria-selected="true"]');
+    return sel ? sel.getAttribute("data-tab") : ORDER[0];
+  }
+
+  function showError(panel, err) {
+    var box = panel.querySelector(".diagram-error");
+    if (!box) return;
+    box.style.display = "block";
+    box.textContent = "Diagram failed to render: " +
+      (err && err.message ? err.message : String(err));
+  }
+
+  // Render lazily: hidden panels have no layout box, so Mermaid measures
+  // them only once they become visible. Failures surface inline, never blank.
+  function renderPanel(id) {
+    if (rendered[id]) return;
+    var panel = panels[id];
+    if (!panel) return;
+    var nodes = panel.querySelectorAll(".mermaid");
+    if (!nodes.length) { rendered[id] = true; return; }
+    try {
+      var result = mermaid.run({ nodes: nodes });
+      if (result && typeof result.catch === "function") {
+        result.then(function () { rendered[id] = true; },
+                    function (err) { showError(panel, err); });
+      } else {
+        rendered[id] = true;
+      }
+    } catch (err) {
+      showError(panel, err);
+    }
+  }
+
+  function activate(id, moveFocus) {
+    if (ORDER.indexOf(id) === -1) id = ORDER[0];
+    tabs.forEach(function (t) {
+      var on = t.getAttribute("data-tab") === id;
+      t.setAttribute("aria-selected", on ? "true" : "false");
+      t.tabIndex = on ? 0 : -1;
+      if (on && moveFocus) t.focus();
+    });
+    ORDER.forEach(function (key) {
+      var panel = panels[key];
+      if (!panel) return;
+      var on = key === id;
+      panel.classList.toggle("active", on);
+      if (on) { panel.removeAttribute("hidden"); }
+      else { panel.setAttribute("hidden", ""); }
+    });
+    var idx = ORDER.indexOf(id);
+    prevBtn.disabled = idx === 0;
+    nextBtn.disabled = idx === ORDER.length - 1;
+    positionLabel.textContent = "Tab " + (idx + 1) + " of " + ORDER.length;
+    if (window.location.hash !== "#/" + id) {
+      window.history.replaceState(null, "", "#/" + id);
+    }
+    renderPanel(id);
+  }
+
+  tabs.forEach(function (t) {
+    t.addEventListener("click", function () {
+      activate(t.getAttribute("data-tab"), false);
+    });
+    t.addEventListener("keydown", function (e) {
+      var idx = ORDER.indexOf(t.getAttribute("data-tab"));
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        activate(ORDER[Math.min(ORDER.length - 1, idx + 1)], true);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        activate(ORDER[Math.max(0, idx - 1)], true);
+      }
+    });
+  });
+
+  prevBtn.addEventListener("click", function () {
+    var idx = ORDER.indexOf(currentId());
+    activate(ORDER[Math.max(0, idx - 1)], false);
+  });
+  nextBtn.addEventListener("click", function () {
+    var idx = ORDER.indexOf(currentId());
+    activate(ORDER[Math.min(ORDER.length - 1, idx + 1)], false);
+  });
+
+  window.addEventListener("hashchange", function () {
+    var id = window.location.hash.replace(/^#\//, "");
+    if (ORDER.indexOf(id) !== -1 && id !== currentId()) activate(id, false);
+  });
+
+  mermaid.initialize({
+    startOnLoad: false,
+    theme: "dark",
+    themeVariables: {
+      darkMode: true,
+      background: "#161d24",
+      primaryColor: "#1e2731",
+      primaryBorderColor: "#2dd4bf",
+      primaryTextColor: "#e6edf3",
+      secondaryColor: "#431407",
+      secondaryBorderColor: "#fb923c",
+      tertiaryColor: "#242b33",
+      tertiaryBorderColor: "#8b949e",
+      lineColor: "#9aa7b2",
+      textColor: "#e6edf3"
+    }
+  });
+
+  var start = window.location.hash.replace(/^#\//, "");
+  activate(ORDER.indexOf(start) !== -1 ? start : ORDER[0], false);
+})();
+</script>
+</body>
+</html>
