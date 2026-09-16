@@ -5,8 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>xmrall — System Map Explorer (shell)</title>
 <!--
-  Ticket 01: navigable shell. Ticket 02: real context + deployment diagrams
-  (other tabs keep placeholders until tickets 03-08 land in tab order).
+  Ticket 01: navigable shell. Ticket 02: real context + deployment diagrams.
+  Ticket 03: real component sheets (components-django, components-go) + real
+  two-database ER split with labeled void (data-split).
+  Other tabs keep placeholders until tickets 04-08 land in tab order.
   Extension points for later tickets:
     - CSS vars --django / --go / --sidecar / --db (ticket 01 theme)
     - <aside id="detail-panel"> mount point (ticket 07 learning cards)
@@ -208,21 +210,61 @@ flowchart LR
 
   <section role="tabpanel" id="panel-data-split" data-tab="data-split" aria-labelledby="tab-data-split" tabindex="0" hidden>
     <h2><span class="tab-index">2 / 11 ·</span> Data Split — two databases, no shared keys</h2>
-    <div class="diagram"><pre class="mermaid" data-diagram="data-split">%% Placeholder (ticket 03 draws the real ER split)
+    <div class="diagram"><pre class="mermaid" data-diagram="data-split">%% Data Split — two-database ER (system map section 5 + D1).
+%% LEFT: Django DB xmrall_django (control plane) with the
+%% User-Membership-Organisation triangle and the
+%% Organisation-Subscription-Plan chain.
+%% RIGHT: Go DB xmrall_go (payment plane) with org-to-wallets/api-keys/invoices
+%% and invoice-to-Payments/webhooks arrows.
+%% MIDDLE: explicit labeled void — no shared DB, no cross-DB FKs,
+%% string-ID correlation only. Canonical terms: Organisation (never Org),
+%% Wallet = tracking record, Payment (never transaction), Webhook = delivery row.
+%% Every PK carries its ID scheme + the D1 prefix-visibility rationale.
 flowchart LR
-  subgraph djangoDB["Django DB (control plane)"]
-    org["Organisation org_&lt;uuid&gt;"]
+  subgraph djangoER["Django DB xmrall_django — control plane"]
+    direction TB
+    d_user["User<br/>PK UUID7, no prefix (D1: Django-internal)<br/>email unique, Argon2 password"]
+    d_org["Organisation<br/>PK org_UUID, prefixed (D1: crosses boundary)<br/>name unique, source of truth"]
+    d_membership["Membership<br/>PK UUID7, no prefix (D1: Django-internal)<br/>FK user_id, FK organisation_id, role ADMIN OWNER MEMBER"]
+    d_plan["Plan<br/>PK BigAuto, no prefix (D1: Django-internal)<br/>name unique, rpm default 60, source of truth"]
+    d_subscription["Subscription<br/>PK BigAuto, no prefix (D1: Django-internal)<br/>OneToOne organisation_id, FK plan_id PROTECT"]
+    d_token["EmailVerificationToken<br/>PK UUID4, no prefix (D1: Django-internal)<br/>OneToOne user_id, 24h expiry"]
   end
-  subgraph goDB["Go DB (payment plane)"]
-    wallet["Wallet wallet_&lt;uuid&gt;"]
+  gap["NO SHARED DATABASE<br/>no cross-database foreign keys<br/>string-ID correlation only<br/>org_UUID wallet_UUID invoice_UUID"]
+  subgraph goER["Go DB xmrall_go — payment plane"]
+    direction TB
+    g_org["Organisation mirror<br/>PK org_UUID, prefixed (D1: crosses boundary)<br/>read-mirror, NOT source of truth"]
+    g_wallet["Wallet tracking record<br/>PK wallet_UUID, prefixed (D1: crosses boundary)<br/>FK org_id CASCADE, address plus encrypted view key"]
+    g_apikey["API Key<br/>PK apikey_UUID (D1: crosses boundary)<br/>FK org_id CASCADE, token SHA-256 hash, prefix display"]
+    g_invoice["Invoice<br/>PK invoice_UUID, prefixed (D1: crosses boundary)<br/>FK org_id plus wallet_id CASCADE, amount_pico XMR-only"]
+    g_idem["Idempotency Key<br/>PK idemkey_UUID<br/>FK org_id plus invoice_id CASCADE, UNIQUE org plus key 24h (D8)"]
+    g_payment["Payment<br/>PK BIGSERIAL, no prefix (D1: Go-internal)<br/>FK invoice_id CASCADE, tx_id chain hash, UNIQUE invoice plus tx"]
+    g_webhook["Webhook delivery row<br/>PK BIGSERIAL, no prefix (D1: Go-internal)<br/>FK org_id plus invoice_id, one row per event, updated in place"]
   end
-  org -. "mirror via sync, never a FK" .-> wallet
+  d_user -->|"one User holds many Memberships (FK user_id)"| d_membership
+  d_org -->|"one Organisation has many Memberships (FK organisation_id)"| d_membership
+  d_org -->|"at most one active plan per Organisation (OneToOne)"| d_subscription
+  d_plan -->|"one Plan serves many Subscriptions (FK plan_id PROTECT)"| d_subscription
+  d_user -->|"OneToOne, 24h expiry, replaces pending"| d_token
+  g_org -->|"FK org_id CASCADE"| g_wallet
+  g_org -->|"FK org_id CASCADE"| g_apikey
+  g_org -->|"FK org_id CASCADE"| g_invoice
+  g_wallet -->|"FK wallet_id CASCADE"| g_invoice
+  g_invoice -->|"FK invoice_id CASCADE, UNIQUE invoice plus tx"| g_payment
+  g_invoice -->|"FK invoice_id, one row per event"| g_webhook
+  g_org -->|"FK org_id CASCADE"| g_webhook
+  g_idem -->|"FK invoice_id CASCADE"| g_invoice
+  g_org -->|"FK org_id CASCADE, UNIQUE org plus key"| g_idem
+  d_org -. "mirror via POST /internal/v1/organisation, never a FK" .-> gap
+  gap -. "string-ID correlation only" .-> g_org
   classDef django fill:#134e4a,stroke:#2dd4bf,color:#e6edf3
   classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
-  class org django
-  class wallet go</pre></div>
+  classDef gapstyle fill:#2a1215,stroke:#f87171,color:#e6edf3,stroke-width:2px
+  class d_user,d_org,d_membership,d_plan,d_subscription,d_token django
+  class g_org,g_wallet,g_apikey,g_invoice,g_idem,g_payment,g_webhook go
+  class gap gapstyle</pre></div>
     <div class="diagram-error" role="alert"></div>
-    <p class="placeholder-note">Placeholder diagram — real ER split arrives with ticket 03.</p>
+    <p class="placeholder-note">Django DB (<code>xmrall_django</code>, left) owns the User–Membership–Organisation triangle (one User holds many Memberships; one Organisation has many Memberships) and the Organisation–Subscription–Plan chain (at most one active plan per Organisation; one Plan serves many Subscriptions; Subscription is OneToOne to Organisation with PROTECT on Plan). Go DB (<code>xmrall_go</code>, right) owns the Organisation read-mirror fanning out to Wallets, API Keys, and Invoices (<code>org_id</code> CASCADE), Wallet fanning to Invoices (<code>wallet_id</code> CASCADE), and each Invoice fanning to Payments and Webhook delivery rows (<code>invoice_id</code>; Payments UNIQUE on invoice plus tx). The red void between them is the point: no shared database, no cross-database foreign keys — Django Organisation rows reach Go only via <code>POST /internal/v1/organisation</code> sync; every cross-boundary reference is a string-ID correlation (<code>org_&lt;uuid&gt;</code>, <code>wallet_&lt;uuid&gt;</code>, <code>invoice_&lt;uuid&gt;</code>). Every PK carries its ID scheme: <code>org_</code>/<code>wallet_</code>/<code>invoice_</code> prefixes mark rows that cross the boundary (D1 prefix-visibility rationale); plain UUID7/BigAuto/BIGSERIAL mark rows that never leave their home database. Canonical terms throughout: Organisation (never Org), Wallet as tracking record, Payment (never "transaction"), Webhook as delivery row. Clickable learning cards arrive with ticket 07.</p>
   </section>
 
   <section role="tabpanel" id="panel-gateway" data-tab="gateway" aria-labelledby="tab-gateway" tabindex="0" hidden>
@@ -296,22 +338,86 @@ flowchart TB
 
   <section role="tabpanel" id="panel-components" data-tab="components" aria-labelledby="tab-components" tabindex="0" hidden>
     <h2><span class="tab-index">6 / 11 ·</span> Components</h2>
-    <div class="diagram"><pre class="mermaid" data-diagram="components">%% Placeholder (ticket 03 draws the real component sheets)
-flowchart LR
-  subgraph dj["Django"]
-    views["views (thin)"] --> services["services.py"]
-    services --> go_client["go_client"]
+    <h3>Django control plane sheet</h3>
+    <div class="diagram"><pre class="mermaid" data-diagram="components-django">%% Components — Django sheet (system map section 4.2 + D4).
+%% Four apps plus the single-gateway deep-module boundary around core/go_client.py.
+%% Canonical terms only. Wallet, Invoice, API-key, and Webhook-config rows live
+%% in Go — Django holds no such tables and reaches them by live-proxy only.
+flowchart TB
+  subgraph djapps["Django control plane — frontend-django_v1"]
+    direction TB
+    urls["config/urls.py<br/>pages route, dashboard billing plus organisations"]
+    acc["apps/accounts<br/>models: User UUID7 email login, EmailVerificationToken 24h<br/>services: register_user_and_org, login_user, email-change<br/>views: register_page, login_page, SettingsView"]
+    orgapp["apps/organisations<br/>models: Organisation org_UUID, Membership UUID7 ADMIN OWNER MEMBER<br/>services: update_org_name<br/>views: WebhookConfigView GET config, POST token_hex push"]
+    bill["apps/billing<br/>models: Plan BigAuto rpm 60, Subscription OneToOne PROTECT<br/>services: sync_org_rate_limit, sync_plan_rate_limit<br/>views: DashboardHome, Wallet ApiKey Invoice proxies"]
+    pages["apps/pages<br/>static marketing pages"]
+    subgraph gateway["deep-module boundary (D4)"]
+      direction TB
+      goclient["core/go_client.py<br/>THE ONLY Django-to-Go gateway<br/>5s timeout, 2 tries, GoServiceError"]
+    end
+    noproxy["Django stores NOTHING for Wallet Invoice API Key Webhook config<br/>pure live-proxy to Go, zero local storage"]
   end
-  subgraph goS["Go"]
-    handlers["handlers"] --> domain["wallet / org / lws"]
-  end
-  go_client -. "HTTP /internal/v1/" .-> handlers
+  goeng["Go payment engine<br/>reached ONLY via go_client"]
+  urls --> acc
+  urls --> orgapp
+  urls --> bill
+  urls --> pages
+  acc -. "sync_organisation on_commit" .-> goclient
+  orgapp -. "push and get_webhook_config" .-> goclient
+  bill -. "wallets, api-keys, invoices live-proxy" .-> goclient
+  goclient -. "POST /internal/v1/... trusted net, no auth" .-> goeng
+  bill -.-> noproxy
   classDef django fill:#134e4a,stroke:#2dd4bf,color:#e6edf3
   classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
-  class views,services,go_client django
-  class handlers,domain go</pre></div>
+  classDef side fill:#242b33,stroke:#8b949e,color:#9aa7b2
+  class acc,orgapp,bill,pages,urls,goclient django
+  class goeng go
+  class noproxy side
+  style gateway stroke:#2dd4bf,stroke-width:2px,stroke-dasharray:5 5</pre></div>
     <div class="diagram-error" role="alert"></div>
-    <p class="placeholder-note">Placeholder diagram — real component sheets arrive with ticket 03.</p>
+    <p class="placeholder-note">Django sheet (<code>frontend-django_v1</code>, system map §4.2): four apps. <code>accounts</code> owns User plus email-change tokens and the atomic <code>register_user_and_org</code> (User plus Organisation plus OWNER Membership, <code>on_commit</code> sync to Go). <code>organisations</code> owns Organisation plus Membership and the <code>WebhookConfigView</code> (GET reads via <code>go_client</code>, POST mints <code>secrets.token_hex(32)</code> and pushes). <code>billing</code> owns Plan/Subscription plus every dashboard proxy view (Wallets, API keys, Invoices — all stateless live-proxies through <code>go_client</code>, <code>GoServiceError</code> re-rendered). <code>pages</code> is static marketing. The dashed box is the D4 deep-module boundary: <code>core/go_client.py</code> is the ONLY module that touches Go (5s timeout, 2 attempts, error envelope translated to <code>GoServiceError</code>). Django stores NOTHING for Wallets, Invoices, API keys, or webhook config.</p>
+    <h3>Go payment engine sheet</h3>
+    <div class="diagram"><pre class="mermaid" data-diagram="components-go">%% Components — Go sheet (system map section 4.3 + D2, D3, D5).
+%% Eight domain packages, each with its key functions, wired by hand in main.go.
+%% Canonical terms: Wallet = tracking record, Payment (never transaction),
+%% Webhook = delivery row. IDs: org_UUID wallet_UUID invoice_UUID apikey_UUID
+%% (exact org_&lt;uuid&gt; forms in the caption above the Data Split tab).
+flowchart TB
+  subgraph gosvc["Go payment engine — backend-go_v1"]
+    direction TB
+    main["main.go<br/>manual DI, no framework<br/>chi router, pgxpool, River workers, poller"]
+    gorg["internal/org<br/>Create Delete mirror rows<br/>SetWebhookConfig SetRateLimit GetWebhookConfig"]
+    gwallet["internal/wallet<br/>Create encrypt-insert-RegisterAccount<br/>Get wrong-Organisation 404 (D8), ListByOrg"]
+    gapikey["internal/apikey<br/>Create xmr_live hash plus prefix<br/>Validate join revoked-401, Revoke, List"]
+    ginvoice["internal/invoice<br/>Create idempotency mint invoice_UUID<br/>Get List cursor, DeriveStatus pure fn"]
+    gpayment["internal/payment<br/>Record one row per Payment, dup no-op<br/>ListForInvoice ASC, no HTTP layer"]
+    glws["internal/lws<br/>Register Remove RescanAccount, GetAddressTxs<br/>poller tick ListAllWallets 30s (D2 lookahead only)"]
+    gwebhook["internal/webhook<br/>Enqueue River MaxAttempts 7 (D3)<br/>DeliveryWorker HMAC retry 7 steps"]
+    gmid["internal/middleware<br/>RequireAPIKey Bearer Validate<br/>RateLimit Redis Lua fail-open"]
+    d2["D2: never provision_subaddrs<br/>upsert_subaddrs get_subaddrs"]
+    d5["D5: DB layer before HTTP layer<br/>domain layout, test FakeQuerier"]
+  end
+  lwsapi["monero-lws<br/>admin REST"]
+  main --> gorg
+  main --> gwallet
+  main --> gapikey
+  main --> ginvoice
+  main --> gpayment
+  main --> glws
+  main --> gwebhook
+  main --> gmid
+  gwallet -. "RegisterAccount" .-> glws
+  glws -. "poller: Record" .-> gpayment
+  glws -. "poller: Enqueue on status change" .-> gwebhook
+  glws -->|"REST /add_account /get_address_txs"| lwsapi
+  glws -.-> d2
+  main -.-> d5
+  classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
+  classDef side fill:#242b33,stroke:#8b949e,color:#9aa7b2
+  class main,gorg,gwallet,gapikey,ginvoice,gpayment,glws,gwebhook,gmid go
+  class lwsapi,d2,d5 side</pre></div>
+    <div class="diagram-error" role="alert"></div>
+    <p class="placeholder-note">Go sheet (<code>backend-go_v1</code>, system map §4.3): eight domain packages wired by hand in <code>main.go</code> (manual DI, no framework). <code>org</code> (mirror CRUD plus webhook/rate-limit setters), <code>wallet</code> (Create encrypts via KMS then LWS RegisterAccount; Get returns 404 on wrong-Organisation per D8), <code>apikey</code> (<code>xmr_live_</code> mint, SHA-256 hash storage, Validate join, revoke), <code>invoice</code> (idempotent Create minting <code>invoice_&lt;uuid&gt;</code>, cursor List, pure DeriveStatus), <code>payment</code> (Record one row per Payment with duplicate no-op, no HTTP layer), <code>lws</code> (hand-rolled REST client plus 30s poller; D2 forbids <code>provision_subaddrs</code>/<code>upsert_subaddrs</code>/<code>get_subaddrs</code> — default lookahead only), <code>webhook</code> (River transactional enqueue MaxAttempts 7 per D3 plus HMAC delivery worker with 7-step retry), <code>middleware</code> (Bearer validation before Redis rate limiting). D5: DB layer before HTTP layer; test doubles via <code>internal/testutil</code> FakeQuerier. Clickable learning cards arrive with ticket 07.</p>
   </section>
 
   <section role="tabpanel" id="panel-flows" data-tab="flows" aria-labelledby="tab-flows" tabindex="0" hidden>
