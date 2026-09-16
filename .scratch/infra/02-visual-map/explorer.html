@@ -270,19 +270,19 @@ flowchart LR
   monerod["monerod (pruned)"]
   kms["KMS stub<br/>stubKMSClient (D6)"]
   merchant -->|"HTTPS browser :8000 dashboard"| django
-  mserver -->|"HTTPS POST /api/v1/invoices Bearer xmr_live_ + Idempotency-Key"| goeng
-  goeng -->|"Webhook delivery row POST HMAC-SHA256 X-XMRAll-Signature"| mserver
+  mserver -->|"HTTPS POST /api/v1/invoices<br/>Bearer xmr_live_ + Idempotency-Key"| goeng
+  goeng -->|"Webhook delivery row<br/>POST HMAC-SHA256 X-XMRAll-Signature"| mserver
   django -->|"views call go_client only"| goclient
-  goclient -->|"POST /internal/v1/organisation + /internal/v1/wallet trusted net"| goeng
+  goclient -->|"POST /internal/v1/organisation<br/>POST /internal/v1/wallet<br/>trusted net"| goeng
   django -->|"Postgres wire"| djangodb
   goeng -->|"Postgres wire"| godb
   goeng -->|"Redis RESP rl:org:min"| redis
-  goeng -->|"LWS REST /add_account /get_address_txs"| lws
+  goeng -->|"LWS REST<br/>/add_account /get_address_txs"| lws
   lws -->|"transactions Payment one per tx"| goeng
   monerod -->|"ZeroMQ push"| lws
   chain -->|"p2p chain data"| monerod
   goeng -->|"KMSClient Encrypt stub = plaintext (D6)"| kms
-  djangodb -.->|"no shared DB no cross-DB FKs org_uuid wallet_uuid invoice_uuid correlation"| godb
+  djangodb -.->|"no shared DB, no cross-DB FKs<br/>org_uuid wallet_uuid invoice_uuid"| godb
   classDef django fill:#134e4a,stroke:#2dd4bf,color:#e6edf3
   classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
   classDef side fill:#242b33,stroke:#8b949e,color:#9aa7b2
@@ -1176,7 +1176,7 @@ flowchart LR
       textColor: "#e6edf3",
       fontSize: "16px"
     },
-    flowchart: { nodeSpacing: 60, rankSpacing: 70 },
+    flowchart: { nodeSpacing: 50, rankSpacing: 50 },
     sequence: { actorMargin: 70, messageMargin: 45 }
   });
 
