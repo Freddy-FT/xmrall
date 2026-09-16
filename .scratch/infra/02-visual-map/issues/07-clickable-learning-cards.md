@@ -6,8 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] Clicking representative nodes (an Organisation, a Wallet, an Invoice, the gateway, the poller, a Webhook row) opens the side panel with all six card sections populated correctly
-- [ ] Drill-down entries resolve to the system map's file-to-concept index entries and copy on click; related decisions reference the D-number with its one-line rationale; related gaps warn where the model is currently wrong (e.g. effectively-plaintext view keys)
-- [ ] All node and edge labels across every tab use exact canonical terms (Organisation with s, Wallet as tracking record, Payment never "transaction", Webhook delivery row distinct from the invoice lifecycle event)
+- [x] Clicking representative nodes (an Organisation, a Wallet, an Invoice, the gateway, the poller, a Webhook row) opens the side panel with all six card sections populated correctly
+- [x] Drill-down entries resolve to the system map's file-to-concept index entries and copy on click; related decisions reference the D-number with its one-line rationale; related gaps warn where the model is currently wrong (e.g. effectively-plaintext view keys)
+- [x] All node and edge labels across every tab use exact canonical terms (Organisation with s, Wallet as tracking record, Payment never "transaction", Webhook delivery row distinct from the invoice lifecycle event)
 
 **Owner note:** Skip all test/verification passes for this work — no test runs, no smoke pass, no typechecking. Eyeball the rendered page only.

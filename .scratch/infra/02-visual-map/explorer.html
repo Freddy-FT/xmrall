@@ -3,16 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>xmrall — System Map Explorer (shell)</title>
+<title>xmrall — System Map Explorer</title>
 <!--
   Ticket 01: navigable shell. Ticket 02: real context + deployment diagrams.
   Ticket 03: real component sheets (components-django, components-go) + real
   two-database ER split with labeled void (data-split).
-  Other tabs keep placeholders until tickets 04-08 land in tab order.
-  Extension points for later tickets:
+  Ticket 04: real gateway funnel + middleware chain.
+  Ticket 05: five end-to-end sequences 9.1-9.5 with per-flow sub-navigation.
+  Ticket 06: poller detail (money-flow), Webhook state machine (webhook-life),
+  Invoice derivation tree (invoice-tree).
+  Ticket 07: clickable learning cards via <aside id="detail-panel">.
+  Ticket 08: global search + gap badges + Gaps and Decisions tab.
+  Extension points kept:
     - CSS vars --django / --go / --sidecar / --db (ticket 01 theme)
-    - <aside id="detail-panel"> mount point (ticket 07 learning cards)
-    - <input id="global-search"> wiring (ticket 08 search index)
     - data-diagram attributes per panel for gap badges (ticket 08)
 -->
 <style>
@@ -118,6 +121,86 @@
     #position-label { margin-left: 0; }
     main { padding: 0.75rem; }
   }
+  /* Tickets 05-08: flows sub-nav (enabled), learning cards, search, gaps. */
+  .subnav button:not(:disabled) {
+    border: 1px solid var(--line); cursor: pointer;
+    color: var(--ink); background: var(--bg-hover);
+  }
+  .subnav button:not(:disabled):hover { border-color: var(--focus); }
+  .subnav button[aria-pressed="true"] {
+    border-color: var(--focus); color: var(--ink);
+    background: var(--bg-hover);
+    box-shadow: inset 0 0 0 1px var(--focus);
+  }
+  .flow-diagram { display: none; }
+  .flow-diagram.active { display: block; }
+  .card-links { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.75rem 0 0; }
+  .card-links button {
+    background: transparent; color: var(--ink-dim);
+    border: 1px solid var(--line); border-radius: 6px;
+    padding: 0.25rem 0.6rem; font-size: 0.8rem; cursor: pointer;
+  }
+  .card-links button:hover { color: var(--ink); border-color: var(--focus); }
+  .gap-badge {
+    border: 1px solid var(--gap); color: var(--gap);
+    border-radius: 6px; padding: 0.5rem 0.75rem;
+    font-size: 0.85rem; margin: 0.75rem 0 0;
+  }
+  .gap-badge strong { color: var(--gap); }
+  #detail-panel {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(24rem, 92vw);
+    background: var(--bg-raised); border-left: 1px solid var(--line);
+    padding: 1rem 1.25rem 2rem; overflow-y: auto; z-index: 50;
+    box-shadow: -8px 0 24px rgba(0,0,0,0.45);
+  }
+  #detail-panel[hidden] { display: none; }
+  #detail-panel h2 { font-size: 1rem; margin: 0 0 0.25rem; }
+  #detail-panel h3 {
+    font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em;
+    color: var(--ink-dim); margin: 1rem 0 0.35rem;
+  }
+  #detail-panel p, #detail-panel li { font-size: 0.88rem; }
+  #detail-panel code {
+    background: var(--bg); border: 1px solid var(--line);
+    border-radius: 4px; padding: 0 0.3rem; font-size: 0.82rem;
+  }
+  #detail-panel .drill { display: flex; gap: 0.4rem; align-items: baseline; margin: 0.25rem 0; }
+  #detail-panel .drill code { flex: 1; overflow-wrap: anywhere; }
+  #detail-panel .drill button {
+    background: var(--bg-hover); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 4px;
+    font-size: 0.75rem; cursor: pointer; padding: 0.1rem 0.45rem;
+  }
+  #detail-panel .close-btn {
+    background: var(--bg-hover); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 6px;
+    padding: 0.3rem 0.7rem; cursor: pointer; font-size: 0.85rem;
+    margin-bottom: 0.75rem;
+  }
+  #search-results {
+    display: none; background: var(--bg-raised);
+    border: 1px solid var(--line); border-radius: 6px;
+    margin: 0 1.25rem; max-height: 16rem; overflow-y: auto;
+  }
+  #search-results.open { display: block; }
+  #search-results button {
+    display: block; width: 100%; text-align: left;
+    background: transparent; color: var(--ink);
+    border: none; border-bottom: 1px solid var(--line);
+    padding: 0.45rem 0.75rem; cursor: pointer; font-size: 0.85rem;
+  }
+  #search-results button:hover { background: var(--bg-hover); }
+  #search-results button small { color: var(--ink-dim); display: block; }
+  .diagram.flash { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .diagram svg .node, .diagram svg g.actor { cursor: pointer; }
+  #panel-gaps li { margin-bottom: 0.55rem; font-size: 0.9rem; }
+  #panel-gaps button[data-goto-tab] {
+    background: transparent; color: var(--ink-dim);
+    border: 1px solid var(--line); border-radius: 6px;
+    padding: 0.15rem 0.5rem; font-size: 0.78rem; cursor: pointer;
+    margin: 0.1rem 0.15rem;
+  }
+  #panel-gaps button[data-goto-tab]:hover { color: var(--ink); border-color: var(--focus); }
 </style>
 </head>
 <body>
@@ -131,9 +214,10 @@
   <button id="prev-btn" type="button">&larr; Prev</button>
   <button id="next-btn" type="button">Next &rarr;</button>
   <span id="position-label" aria-live="polite"></span>
-  <!-- Ticket 08 will wire this up; disabled until the search index exists. -->
-  <input id="global-search" type="search" placeholder="Search (arrives with ticket 08)" disabled aria-label="Global search (not yet implemented)">
+  <!-- Ticket 08 search index wired; queries match exact terms, paths, IDs. -->
+  <input id="global-search" type="search" placeholder="Search terms, paths, IDs (e.g. org_<uuid>, POST /api/v1/invoices, D8)" aria-label="Global search">
 </div>
+<div id="search-results" role="listbox" aria-label="Search results"></div>
 
 <!-- Guided-progression tab order (spec Implementation Decisions + ticket 01):
      Context -> Data Split -> Gateway Funnel -> Money Flow -> the rest -> Gaps and Decisions.
@@ -205,7 +289,14 @@ flowchart LR
   class merchant,mserver,chain,lws,monerod,redis,kms side
   class djangodb,godb db</pre></div>
     <div class="diagram-error" role="alert"></div>
-    <p class="placeholder-note">Whole system (system map §§1–2): the Merchant human uses the Django dashboard; the Merchant server/app calls <code>POST /api/v1/invoices</code> and receives the Webhook delivery row (<code>X-XMRAll-Signature</code>). All Django→Go traffic funnels through <code>core/go_client.py</code> (D4) onto <code>POST /internal/v1/organisation</code> and <code>POST /internal/v1/wallet</code> (trusted net, no auth middleware). IDs <code>org_&lt;uuid&gt;</code>, <code>wallet_&lt;uuid&gt;</code>, <code>invoice_&lt;uuid&gt;</code> correlate across the two databases — never a cross-DB foreign key. LWS endpoints used: <code>/add_account</code>, <code>/remove_account</code>, <code>/rescan_account</code>, <code>/get_address_txs</code>. Clickable learning cards arrive with ticket 07.</p>
+    <p class="placeholder-note">Whole system (system map §§1–2): the Merchant human uses the Django dashboard; the Merchant server/app calls <code>POST /api/v1/invoices</code> and receives the Webhook delivery row (<code>X-XMRAll-Signature</code>). All Django→Go traffic funnels through <code>core/go_client.py</code> (D4) onto <code>POST /internal/v1/organisation</code> and <code>POST /internal/v1/wallet</code> (trusted net, no auth middleware). IDs <code>org_&lt;uuid&gt;</code>, <code>wallet_&lt;uuid&gt;</code>, <code>invoice_&lt;uuid&gt;</code> correlate across the two databases — never a cross-DB foreign key. LWS endpoints used: <code>/add_account</code>, <code>/remove_account</code>, <code>/rescan_account</code>, <code>/get_address_txs</code>. Use the Card buttons below — or click any diagram node — for the full learning card.</p>
+    <div class="card-links" aria-label="Learning cards for the context">
+      <button type="button" data-card="organisation">Card: Organisation</button>
+      <button type="button" data-card="wallet">Card: Wallet</button>
+      <button type="button" data-card="gateway">Card: go_client gateway</button>
+      <button type="button" data-card="lws">Card: LWS</button>
+    </div>
+    <p class="gap-badge"><strong>Known Gap:</strong> the internal API (<code>/internal/v1/*</code>) has no auth middleware — Django↔Go calls rely entirely on network isolation. If the network is not actually isolated, the funnel is exposed.</p>
   </section>
 
   <section role="tabpanel" id="panel-data-split" data-tab="data-split" aria-labelledby="tab-data-split" tabindex="0" hidden>
@@ -264,7 +355,14 @@ flowchart LR
   class g_org,g_wallet,g_apikey,g_invoice,g_idem,g_payment,g_webhook go
   class gap gapstyle</pre></div>
     <div class="diagram-error" role="alert"></div>
-    <p class="placeholder-note">Django DB (<code>xmrall_django</code>, left) owns the User–Membership–Organisation triangle (one User holds many Memberships; one Organisation has many Memberships) and the Organisation–Subscription–Plan chain (at most one active plan per Organisation; one Plan serves many Subscriptions; Subscription is OneToOne to Organisation with PROTECT on Plan). Go DB (<code>xmrall_go</code>, right) owns the Organisation read-mirror fanning out to Wallets, API Keys, and Invoices (<code>org_id</code> CASCADE), Wallet fanning to Invoices (<code>wallet_id</code> CASCADE), and each Invoice fanning to Payments and Webhook delivery rows (<code>invoice_id</code>; Payments UNIQUE on invoice plus tx). The red void between them is the point: no shared database, no cross-database foreign keys — Django Organisation rows reach Go only via <code>POST /internal/v1/organisation</code> sync; every cross-boundary reference is a string-ID correlation (<code>org_&lt;uuid&gt;</code>, <code>wallet_&lt;uuid&gt;</code>, <code>invoice_&lt;uuid&gt;</code>). Every PK carries its ID scheme: <code>org_</code>/<code>wallet_</code>/<code>invoice_</code> prefixes mark rows that cross the boundary (D1 prefix-visibility rationale); plain UUID7/BigAuto/BIGSERIAL mark rows that never leave their home database. Canonical terms throughout: Organisation (never Org), Wallet as tracking record, Payment (never "transaction"), Webhook as delivery row. Clickable learning cards arrive with ticket 07.</p>
+    <p class="placeholder-note">Django DB (<code>xmrall_django</code>, left) owns the User–Membership–Organisation triangle (one User holds many Memberships; one Organisation has many Memberships) and the Organisation–Subscription–Plan chain (at most one active plan per Organisation; one Plan serves many Subscriptions; Subscription is OneToOne to Organisation with PROTECT on Plan). Go DB (<code>xmrall_go</code>, right) owns the Organisation read-mirror fanning out to Wallets, API Keys, and Invoices (<code>org_id</code> CASCADE), Wallet fanning to Invoices (<code>wallet_id</code> CASCADE), and each Invoice fanning to Payments and Webhook delivery rows (<code>invoice_id</code>; Payments UNIQUE on invoice plus tx). The red void between them is the point: no shared database, no cross-database foreign keys — Django Organisation rows reach Go only via <code>POST /internal/v1/organisation</code> sync; every cross-boundary reference is a string-ID correlation (<code>org_&lt;uuid&gt;</code>, <code>wallet_&lt;uuid&gt;</code>, <code>invoice_&lt;uuid&gt;</code>). Every PK carries its ID scheme: <code>org_</code>/<code>wallet_</code>/<code>invoice_</code> prefixes mark rows that cross the boundary (D1 prefix-visibility rationale); plain UUID7/BigAuto/BIGSERIAL mark rows that never leave their home database. Canonical terms throughout: Organisation (never Org), Wallet as tracking record, Payment (never "transaction"), Webhook as delivery row. Use the Card buttons below — or click any diagram node — for the full learning card.</p>
+    <div class="card-links" aria-label="Learning cards for the data split">
+      <button type="button" data-card="organisation">Card: Organisation</button>
+      <button type="button" data-card="wallet">Card: Wallet</button>
+      <button type="button" data-card="invoice">Card: Invoice</button>
+      <button type="button" data-card="apikey">Card: API Key</button>
+      <button type="button" data-card="accounts">Card: Django-only rows</button>
+    </div>
   </section>
 
   <section role="tabpanel" id="panel-gateway" data-tab="gateway" aria-labelledby="tab-gateway" tabindex="0" hidden>
@@ -319,24 +417,78 @@ flowchart LR
   class go_internal,go_public go
   class loopnote side</pre></div>
     <div class="diagram-error" role="alert"></div>
-    <p class="placeholder-note">Funnel (<code>core/go_client.py</code>, D4): every Django view calls the single narrow gateway column — <code>sync_organisation</code> (<code>POST /internal/v1/organisation</code>), <code>delete_organisation</code> (<code>DELETE /internal/v1/organisation/{id}</code>), <code>set_rate_limit_rpm</code> (<code>PUT /internal/v1/organisation/{id}/rate-limit</code>, null clears per D11), <code>create_wallet</code> (<code>POST /internal/v1/wallet</code>), <code>get_wallet</code> / <code>list_wallets</code> (<code>GET /internal/v1/wallet/{id}</code> with <code>org_id</code> plus <code>GET /internal/v1/wallets/{orgID}</code>), <code>create_api_key</code> / <code>list_api_keys</code> / <code>revoke_api_key</code> (apikey routes), <code>push_webhook_config</code> / <code>get_webhook_config</code> (<code>PUT</code>/<code>GET /internal/v1/organisation/{id}/webhook</code> per D12), <code>list_invoices</code> / <code>get_invoice</code> (<code>GET /api/v1/invoices</code>). Invoice reads show the D13 loop-back: the gateway first mints a transient key via <code>POST /internal/v1/apikey</code> (<code>_pick_api_key_token</code>), then re-enters itself with the <code>Bearer xmr_live_</code> token for the public call — the two-call cost is hidden from views. Wrong-Organisation reads as not-found everywhere identity crosses the boundary (internal <code>get_wallet</code> to <code>not_found</code>, public invoice reads to 404 never 403, D8). Internal routes carry no auth middleware (trusted net). Clickable learning cards arrive with ticket 07.</p>
+    <p class="placeholder-note">Funnel (<code>core/go_client.py</code>, D4): every Django view calls the single narrow gateway column — <code>sync_organisation</code> (<code>POST /internal/v1/organisation</code>), <code>delete_organisation</code> (<code>DELETE /internal/v1/organisation/{id}</code>), <code>set_rate_limit_rpm</code> (<code>PUT /internal/v1/organisation/{id}/rate-limit</code>, null clears per D11), <code>create_wallet</code> (<code>POST /internal/v1/wallet</code>), <code>get_wallet</code> / <code>list_wallets</code> (<code>GET /internal/v1/wallet/{id}</code> with <code>org_id</code> plus <code>GET /internal/v1/wallets/{orgID}</code>), <code>create_api_key</code> / <code>list_api_keys</code> / <code>revoke_api_key</code> (apikey routes), <code>push_webhook_config</code> / <code>get_webhook_config</code> (<code>PUT</code>/<code>GET /internal/v1/organisation/{id}/webhook</code> per D12), <code>list_invoices</code> / <code>get_invoice</code> (<code>GET /api/v1/invoices</code>). Invoice reads show the D13 loop-back: the gateway first mints a transient key via <code>POST /internal/v1/apikey</code> (<code>_pick_api_key_token</code>), then re-enters itself with the <code>Bearer xmr_live_</code> token for the public call — the two-call cost is hidden from views. Wrong-Organisation reads as not-found everywhere identity crosses the boundary (internal <code>get_wallet</code> to <code>not_found</code>, public invoice reads to 404 never 403, D8). Internal routes carry no auth middleware (trusted net). Use the Card buttons below — or click any diagram node — for the full learning card.</p>
+    <div class="card-links" aria-label="Learning cards for the gateway">
+      <button type="button" data-card="gateway">Card: go_client gateway</button>
+      <button type="button" data-card="organisation">Card: Organisation</button>
+      <button type="button" data-card="apikey">Card: API Key</button>
+      <button type="button" data-card="invoice">Card: Invoice</button>
+    </div>
+    <p class="gap-badge"><strong>Known Gap:</strong> every arrow through this funnel is unauthenticated — the D4 deep module adds timeouts, retries, and error translation, but no credentials. Network isolation is the only enforcement.</p>
   </section>
 
   <section role="tabpanel" id="panel-money-flow" data-tab="money-flow" aria-labelledby="tab-money-flow" tabindex="0" hidden>
-    <h2><span class="tab-index">4 / 11 ·</span> Money Flow — Payment detection &rarr; Webhook</h2>
-    <div class="diagram"><pre class="mermaid" data-diagram="money-flow">%% Placeholder (tickets 05-06 draw the real core loop + poller detail)
-flowchart LR
-  chain["Monero chain"] --> lws["monero-lws"]
-  lws --> goengine["Go payment engine"]
-  goengine --> payment["Payment"]
-  payment --> webhook["Webhook delivery row"]
-  webhook --> shop["merchant server"]
+    <h2><span class="tab-index">4 / 11 ·</span> Money Flow — poller detail (Payment detection &rarr; Webhook enqueue)</h2>
+    <div class="diagram"><pre class="mermaid" data-diagram="money-flow">%% Poller loop detail — Go internal/lws/poller.go (system map section 8).
+%% Timed tick, per-Wallet chain fetch, mempool skipping, duplicate no-op on
+%% the per-Invoice chain-transaction pair, status derivation, and the
+%% enqueue-or-silently-skip branches. Canonical terms: Payment (never
+%% transaction), Webhook = delivery row. IDs: org_UUID wallet_UUID invoice_UUID.
+flowchart TB
+  p_tick["tick every POLL_INTERVAL<br/>30s default"]
+  p_listw["ListAllWallets"]
+  p_fetch["per Wallet: LWS GetAddressTxs<br/>POST /get_address_txs (address, view_key)"]
+  p_txs["per tx: ID Hash TotalReceived Pico Mempool Height"]
+  p_mempool{"Mempool or invalid amount?"}
+  p_skipmem["skip<br/>mempool plus invalid amounts"]
+  p_invs["ListInvoicesByWallet"]
+  p_pair["per Invoice-tx pair: SumPayments BEFORE"]
+  p_record["payment.Record CreatePayment<br/>UNIQUE(invoice_id, tx_id)"]
+  p_dup{"duplicate Invoice-tx pair?"}
+  p_noop["no-op, idempotent<br/>pg 23505 unique violation"]
+  p_sumafter["SumPayments AFTER"]
+  p_derive["invoice.DeriveStatus<br/>SUM payments vs amount due vs expiry"]
+  p_changed{"status CHANGED?"}
+  p_unchanged["no enqueue<br/>nothing changed"]
+  p_endpoint{"org webhook_url set?"}
+  p_skipnoep["silently skip<br/>ErrNoEndpoint, no webhook URL"]
+  p_enqueue["webhook.Enqueue<br/>BEGIN CreateWebhook pending<br/>plus River.InsertTx DeliveryArgs MaxAttempts 7 COMMIT"]
+  p_simp["KNOWN SIMPLIFICATION: every tx matched against EVERY open Invoice<br/>for the Wallet, no per-Invoice disambiguation in v1"]
+  p_tick --> p_listw
+  p_listw --> p_fetch
+  p_fetch --> p_txs
+  p_txs --> p_mempool
+  p_mempool -- yes --> p_skipmem
+  p_mempool -- no --> p_invs
+  p_invs --> p_pair
+  p_pair --> p_record
+  p_record --> p_dup
+  p_dup -- yes --> p_noop
+  p_dup -- no --> p_sumafter
+  p_sumafter --> p_derive
+  p_derive --> p_changed
+  p_changed -- no --> p_unchanged
+  p_changed -- yes --> p_endpoint
+  p_endpoint -- no --> p_skipnoep
+  p_endpoint -- yes --> p_enqueue
+  p_invs -.-> p_simp
+  classDef django fill:#134e4a,stroke:#2dd4bf,color:#e6edf3
   classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
   classDef side fill:#242b33,stroke:#8b949e,color:#9aa7b2
-  class goengine,payment,webhook go
-  class chain,lws,shop side</pre></div>
+  classDef gapstyle fill:#2a1215,stroke:#f87171,color:#e6edf3,stroke-width:2px
+  class p_tick,p_listw,p_pair,p_record,p_noop,p_sumafter,p_derive,p_unchanged,p_skipnoep,p_enqueue go
+  class p_fetch,p_txs,p_mempool,p_skipmem,p_invs,p_dup,p_changed,p_endpoint side
+  class p_simp gapstyle</pre></div>
     <div class="diagram-error" role="alert"></div>
-    <p class="placeholder-note">Placeholder diagram — real money-flow content arrives with tickets 05–06.</p>
+    <p class="placeholder-note">Poller detail (<code>internal/lws/poller.go</code>, system map §8): every <code>POLL_INTERVAL</code> (30s default) tick runs <code>ListAllWallets</code>, then per Wallet calls LWS <code>POST /get_address_txs {address, view_key}</code>. Each returned tx carries <code>ID, Hash, TotalReceived (pico), Mempool, Height</code> — mempool and invalid-amount txs are skipped. Per (Invoice, tx) pair the poller reads <code>SumPayments</code> before, calls <code>payment.Record</code> (duplicate <code>(invoice_id, tx_id)</code> pairs are an idempotent no-op via the <code>UNIQUE</code> constraint, pg 23505), reads <code>SumPayments</code> after, and runs the pure <code>invoice.DeriveStatus</code> over summed Payments, amount due, and expiry. Only a status change enqueues: <code>webhook.Enqueue</code> checks the org <code>webhook_url</code> (silently skipping with <code>ErrNoEndpoint</code> when unset), then in one DB transaction creates the pending Webhook row and inserts the River job (<code>DeliveryArgs</code>, <code>MaxAttempts 7</code>). ID shorthand (<code>org_UUID</code>) means the exact <code>org_&lt;uuid&gt;</code>, <code>wallet_&lt;uuid&gt;</code>, <code>invoice_&lt;uuid&gt;</code> forms. Use the Card buttons below — or click any diagram node — for the full learning card.</p>
+    <div class="card-links" aria-label="Learning cards for the poller">
+      <button type="button" data-card="poller">Card: Poller</button>
+      <button type="button" data-card="payment">Card: Payment</button>
+      <button type="button" data-card="invoice">Card: Invoice</button>
+      <button type="button" data-card="webhook">Card: Webhook row</button>
+      <button type="button" data-card="lws">Card: LWS</button>
+    </div>
+    <p class="gap-badge"><strong>Known Gap:</strong> the poller matches every detected tx against every open Invoice for the Wallet — no per-Invoice subaddress disambiguation in v1. Fine for one-open-Invoice-per-Wallet, wrong for concurrent Invoices.</p>
   </section>
 
   <section role="tabpanel" id="panel-deployment" data-tab="deployment" aria-labelledby="tab-deployment" tabindex="0" hidden>
@@ -457,29 +609,181 @@ flowchart TB
   class main,gorg,gwallet,gapikey,ginvoice,gpayment,glws,gwebhook,gmid go
   class lwsapi,d2,d5 side</pre></div>
     <div class="diagram-error" role="alert"></div>
-    <p class="placeholder-note">Go sheet (<code>backend-go_v1</code>, system map §4.3): eight domain packages wired by hand in <code>main.go</code> (manual DI, no framework). <code>org</code> (mirror CRUD plus webhook/rate-limit setters), <code>wallet</code> (Create encrypts via KMS then LWS RegisterAccount; Get returns 404 on wrong-Organisation per D8), <code>apikey</code> (<code>xmr_live_</code> mint, SHA-256 hash storage, Validate join, revoke), <code>invoice</code> (idempotent Create minting <code>invoice_&lt;uuid&gt;</code>, cursor List, pure DeriveStatus), <code>payment</code> (Record one row per Payment with duplicate no-op, no HTTP layer), <code>lws</code> (hand-rolled REST client plus 30s poller; D2 forbids <code>provision_subaddrs</code>/<code>upsert_subaddrs</code>/<code>get_subaddrs</code> — default lookahead only), <code>webhook</code> (River transactional enqueue MaxAttempts 7 per D3 plus HMAC delivery worker with 7-step retry), <code>middleware</code> (Bearer validation before Redis rate limiting). D5: DB layer before HTTP layer; test doubles via <code>internal/testutil</code> FakeQuerier. Clickable learning cards arrive with ticket 07.</p>
+    <p class="placeholder-note">Go sheet (<code>backend-go_v1</code>, system map §4.3): eight domain packages wired by hand in <code>main.go</code> (manual DI, no framework). <code>org</code> (mirror CRUD plus webhook/rate-limit setters), <code>wallet</code> (Create encrypts via KMS then LWS RegisterAccount; Get returns 404 on wrong-Organisation per D8), <code>apikey</code> (<code>xmr_live_</code> mint, SHA-256 hash storage, Validate join, revoke), <code>invoice</code> (idempotent Create minting <code>invoice_&lt;uuid&gt;</code>, cursor List, pure DeriveStatus), <code>payment</code> (Record one row per Payment with duplicate no-op, no HTTP layer), <code>lws</code> (hand-rolled REST client plus 30s poller; D2 forbids <code>provision_subaddrs</code>/<code>upsert_subaddrs</code>/<code>get_subaddrs</code> — default lookahead only), <code>webhook</code> (River transactional enqueue MaxAttempts 7 per D3 plus HMAC delivery worker with 7-step retry), <code>middleware</code> (Bearer validation before Redis rate limiting). D5: DB layer before HTTP layer; test doubles via <code>internal/testutil</code> FakeQuerier. Use the Card buttons below — or click any diagram node — for the full learning card.</p>
+    <div class="card-links" aria-label="Learning cards for the Go sheet">
+      <button type="button" data-card="wallet">Card: Wallet</button>
+      <button type="button" data-card="poller">Card: Poller</button>
+      <button type="button" data-card="webhook">Card: Webhook row</button>
+      <button type="button" data-card="river">Card: River</button>
+    </div>
+    <p class="gap-badge"><strong>Known Gap:</strong> <code>stubKMSClient</code> is the identity function — view keys rest effectively unencrypted until D6 picks a KMS provider. Wallet Create works, but stores plaintext.</p>
   </section>
 
   <section role="tabpanel" id="panel-flows" data-tab="flows" aria-labelledby="tab-flows" tabindex="0" hidden>
     <h2><span class="tab-index">7 / 11 ·</span> End-to-End Flows</h2>
-    <!-- Per-flow sub-navigation chrome (ticket 05 fills in sequences 9.1-9.5). -->
-    <div class="subnav" role="group" aria-label="Flows (not yet implemented)">
-      <button type="button" disabled>9.1 Signup mirror</button>
-      <button type="button" disabled>9.2 Wallet onboarding</button>
-      <button type="button" disabled>9.3 Invoice creation</button>
-      <button type="button" disabled>9.4 Payment → Webhook</button>
-      <button type="button" disabled>9.5 Credentials &amp; config</button>
+    <!-- Per-flow sub-navigation (ticket 05): one sequence diagram per §9 story. -->
+    <div class="subnav" role="group" aria-label="Flows">
+      <button type="button" data-flow="f91" aria-pressed="true">9.1 Signup mirror</button>
+      <button type="button" data-flow="f92" aria-pressed="false">9.2 Wallet onboarding</button>
+      <button type="button" data-flow="f93" aria-pressed="false">9.3 Invoice creation</button>
+      <button type="button" data-flow="f94" aria-pressed="false">9.4 Payment → Webhook</button>
+      <button type="button" data-flow="f95" aria-pressed="false">9.5 Credentials &amp; config</button>
     </div>
-    <div class="diagram"><pre class="mermaid" data-diagram="flows">%% Placeholder (ticket 05 draws sequences 9.1-9.5 with sub-navigation)
+    <div class="diagram flow-diagram active" id="flow-f91"><pre class="mermaid" data-diagram="flows-91">%% 9.1 Signup to Organisation mirror (system map 9.1 + D4).
+%% Participants reuse the system map labels: Browser, Django view, Django
+%% service, go_client gateway, Go handler, Go Postgres. Exact ID forms
+%% (org_uuid wallet_uuid invoice_uuid) are org_UUID wallet_UUID invoice_UUID
+%% in labels; see caption for the exact org_UUID forms.
 sequenceDiagram
-  participant Shop as merchant server
-  participant Django as Django control plane
-  participant Go as Go payment engine
-  Shop-&gt;&gt;Django: signup
-  Django-&gt;&gt;Go: POST /internal/v1/organisation
-  Go--&gt;&gt;Django: 201 mirror row</pre></div>
+  participant Browser as Browser
+  participant DView as Django view register_page
+  participant DService as Django service register_user_and_org
+  participant Gateway as go_client gateway D4
+  participant GoHandler as Go handler org
+  participant GoDB as Go Postgres organisations
+  Browser->>DView: POST /register/
+  DView->>DService: register_user_and_org validated
+  Note over DService: ATOMIC User plus Organisation org_UUID plus Membership OWNER
+  DService->>Gateway: transaction.on_commit sync_org_to_go
+  Gateway->>GoHandler: POST /internal/v1/organisation id name
+  GoHandler->>GoDB: upsert mirror row org_UUID
+  GoDB-->>GoHandler: 201 mirror row
+  GoHandler-->>Gateway: 201 mirror row
+  Gateway-->>DService: ok
+  DService-->>DView: redirect /login/
+  DView-->>Browser: redirect /login/
+  Note over Browser,DView: login django-axes throttled then /home</pre></div>
+    <div class="diagram flow-diagram" id="flow-f92"><pre class="mermaid" data-diagram="flows-92">%% 9.2 Wallet onboarding through chain registration (system map 9.2).
+%% Exact paths: POST /internal/v1/wallet, LWS POST /add_account.
+%% Wallet = tracking record (address plus view key, no spend key).
+sequenceDiagram
+  participant Browser as Browser
+  participant DView as Django view WalletCreateView
+  participant Gateway as go_client gateway D4
+  participant GoHandler as Go handler wallet
+  participant GoService as Go service wallet
+  participant GoDB as Go Postgres wallets
+  participant LWS as monero-lws
+  Note over Browser: Merchant creates address plus view key in OWN Monero wallet outside xmrall
+  Browser->>DView: POST wallets/create/ address view_key
+  DView->>Gateway: create_wallet org_UUID address view_key
+  Gateway->>GoHandler: POST /internal/v1/wallet org_id address view_key
+  GoHandler->>GoService: Create encrypt insert RegisterAccount
+  GoService->>GoDB: insert wallet_UUID KMS-encrypted view key
+  GoService->>LWS: POST /add_account address
+  LWS-->>GoService: account registered
+  GoService-->>GoHandler: 201 wallet_UUID
+  GoHandler-->>Gateway: 201 wallet_UUID
+  Gateway-->>DView: wallet dict
+  DView-->>Browser: wallets list via list_wallets
+  Note over DView,GoDB: detail via get_wallet GET /internal/v1/wallet/id with org_id, wrong-Organisation to not_found D8</pre></div>
+    <div class="diagram flow-diagram" id="flow-f93"><pre class="mermaid" data-diagram="flows-93">%% 9.3 Idempotent Invoice creation (system map 9.3 + D8).
+%% Exact headers: Authorization Bearer xmr_live_ plus Idempotency-Key.
+%% Same-body replay returns the existing Invoice; different body conflicts 409.
+sequenceDiagram
+  participant MServer as Merchant server
+  participant GoHandler as Go handler invoice
+  participant GoService as Go service invoice
+  participant GoDB as Go Postgres invoices plus idempotency_keys
+  participant Redis as Redis rate-limit counter
+  MServer->>GoHandler: POST /api/v1/invoices Bearer xmr_live_ plus Idempotency-Key
+  Note over GoHandler: RequireAPIKey validates Bearer xmr_live_ (unknown or revoked to 401)
+  Note over GoHandler,Redis: RateLimit fixed 1-min window rl org min (over ceiling to 429 plus Retry-After)
+  GoHandler->>GoService: Create wallet_UUID amount_pico memo expires_at plus Idempotency-Key
+  GoService->>GoDB: sha256 raw body then GetIdempotencyKey org key
+  alt HIT plus same request_hash
+    GoDB-->>GoService: existing invoice_UUID
+    GoService-->>GoHandler: 200 existing Invoice (safe retry)
+  else HIT plus different request_hash
+    GoDB-->>GoService: hash mismatch
+    GoService-->>GoHandler: 409 conflict D8
+  else MISS
+    GoDB-->>GoService: no row
+    GoService->>GoDB: CreateInvoice invoice_UUID plus CreateIdempotencyKey idemkey_UUID
+    GoDB-->>GoService: created
+    GoService-->>GoHandler: 201 Invoice derived status
+  end
+  GoHandler-->>MServer: invoice object with derived status
+  Note over MServer: Dashboard InvoiceList DetailView live-proxy same endpoints via D13 transient key</pre></div>
+    <div class="diagram flow-diagram" id="flow-f94"><pre class="mermaid" data-diagram="flows-94">%% 9.4 Payment detection to Webhook delivery core loop (system map 9.4 + D3).
+%% Transactional River enqueue; HMAC-signed delivery with X-XMRAll-Signature
+%% plus X-XMRAll-Event headers. Payment = one detected on-chain tx per Invoice.
+sequenceDiagram
+  participant Chain as Monero chain
+  participant Monerod as monerod pruned
+  participant LWS as monero-lws
+  participant Poller as Go poller 30s tick
+  participant GoDB as Go Postgres payments plus webhooks
+  participant River as River queue in Go Postgres
+  participant Worker as Go DeliveryWorker
+  participant MServer as Merchant server
+  Chain->>Monerod: new block with customer XMR transfer
+  Monerod->>LWS: ZeroMQ push
+  Note over LWS: LWS indexes tx for registered address
+  Poller->>LWS: POST /get_address_txs address view_key
+  LWS-->>Poller: transactions ID Hash TotalReceived Mempool Height
+  Note over Poller: skip mempool plus invalid amounts
+  Poller->>GoDB: payment.Record invoice tx (UNIQUE invoice tx dupes no-op)
+  GoDB-->>Poller: recorded or duplicate no-op
+  Poller->>GoDB: invoice.DeriveStatus SUM payments vs due vs expiry
+  GoDB-->>Poller: status changed pending to paid
+  Note over Poller,GoDB: enqueue ONLY on status change else nothing
+  Poller->>GoDB: BEGIN CreateWebhook pending plus River.InsertTx DeliveryArgs MaxAttempts 7 COMMIT
+  GoDB-->>River: transactional enqueue D3 no lost or double jobs
+  River-->>Worker: webhook_delivery job with WebhookID
+  Worker->>GoDB: GetWebhook plus org webhook_url secret
+  Worker->>MServer: POST merchant url HMAC-SHA256 X-XMRAll-Signature sha256 hex plus X-XMRAll-Event event
+  alt 2xx delivered
+    MServer-->>Worker: 200 ok
+    Worker->>GoDB: mark delivered same row updated in place
+  else delivery failed
+    MServer-->>Worker: 5xx or timeout
+    Worker->>GoDB: pending plus next_retry 5s 30s 2m 10m 30m 2h 8h (attempt 7 or more to failed)
+  end</pre></div>
+    <div class="diagram flow-diagram" id="flow-f95"><pre class="mermaid" data-diagram="flows-95">%% 9.5 Credential plus config management (system map 9.5 + D10 D11 D12).
+%% Push-on-save: Django generates the webhook secret and stores nothing;
+%% Go mirror row is the source of truth at delivery time.
+sequenceDiagram
+  participant Browser as Browser
+  participant DView as Django views billing plus organisations
+  participant Gateway as go_client gateway D4
+  participant GoHandler as Go handler apikey plus org
+  participant GoDB as Go Postgres api_keys plus organisations
+  Note over Browser,GoDB: API keys - mint once show once revoke
+  Browser->>DView: POST api-keys/create/
+  DView->>Gateway: create_api_key org_UUID
+  Gateway->>GoHandler: POST /internal/v1/apikey
+  GoHandler->>GoDB: insert apikey_UUID token SHA-256 hash plus display prefix
+  GoDB-->>GoHandler: FULL token xmr_live_ once
+  GoHandler-->>Gateway: FULL token once
+  Gateway-->>DView: FULL token once
+  DView-->>Browser: created.html shows FULL token ONCE (list shows prefix only)
+  Browser->>DView: POST api-keys revoke
+  DView->>Gateway: revoke_api_key key_UUID
+  Gateway->>GoHandler: DELETE /internal/v1/apikey/id
+  GoHandler->>GoDB: set revoked_at (Validate rejects revoked with 401)
+  Note over Browser,GoDB: Webhook config - D12 push-on-save Django generates secret stores nothing
+  Browser->>DView: POST settings/webhook/ url
+  DView->>DView: secrets.token_hex 32 new or regenerate (Django stores NOTHING)
+  DView->>Gateway: push_webhook_config org_UUID url secret
+  Gateway->>GoHandler: PUT /internal/v1/organisation/id/webhook url secret
+  GoHandler->>GoDB: store url plus secret on mirror row (plaintext gap until D6)
+  Note over DView,GoDB: dashboard reads back url plus secret_prefix 8 chars via GET /internal/v1/organisation/id/webhook
+  Note over Browser,GoDB: Rate tiers - D10 D11 plan rpm sync no redeploy
+  Browser->>DView: admin edits Plan rpm
+  DView->>Gateway: sync_plan_rate_limit loops orgs set_rate_limit_rpm
+  Gateway->>GoHandler: PUT /internal/v1/organisation/id/rate-limit rpm or null
+  GoHandler->>GoDB: rate_limit_rpm column (NULL means global RATE_LIMIT_RPM 60)</pre></div>
     <div class="diagram-error" role="alert"></div>
-    <p class="placeholder-note">Placeholder diagram — real sequences arrive with ticket 05.</p>
+    <p class="placeholder-note">Five §9 sequences (system map §9): 9.1 signup mirrors the Organisation via <code>POST /internal/v1/organisation</code> on commit; 9.2 Wallet onboarding registers the tracking record via <code>POST /internal/v1/wallet</code> then LWS <code>/add_account</code>; 9.3 Invoice creation requires <code>Authorization: Bearer xmr_live_</code> plus <code>Idempotency-Key</code> — same-body replay returns the existing Invoice, different body returns 409 (D8); 9.4 the core loop records one Payment per on-chain tx, derives status, transactionally enqueues River (<code>MaxAttempts 7</code>, D3), and delivers HMAC-signed via <code>X-XMRAll-Signature</code> plus <code>X-XMRAll-Event</code>; 9.5 credentials and config — API token shown once, webhook secret generated by Django via <code>secrets.token_hex(32)</code> and pushed with <code>PUT /internal/v1/organisation/{id}/webhook</code> (Django stores nothing, D12), rate tiers synced via <code>PUT /internal/v1/organisation/{id}/rate-limit</code> (D11). ID shorthand in labels (<code>org_UUID</code>) means the exact <code>org_&lt;uuid&gt;</code>, <code>wallet_&lt;uuid&gt;</code>, <code>invoice_&lt;uuid&gt;</code> forms. Use the Card buttons below — or click any diagram node — for the full learning card.</p>
+    <div class="card-links" aria-label="Learning cards for these flows">
+      <button type="button" data-card="organisation">Card: Organisation</button>
+      <button type="button" data-card="wallet">Card: Wallet</button>
+      <button type="button" data-card="invoice">Card: Invoice</button>
+      <button type="button" data-card="gateway">Card: go_client gateway</button>
+      <button type="button" data-card="webhook">Card: Webhook row</button>
+    </div>
+    <p class="gap-badge"><strong>Known Gap:</strong> webhook secrets rest plaintext on the Go mirror row until D6 resolves — 9.5 stores <code>{url, secret}</code> unencrypted.</p>
   </section>
 
   <section role="tabpanel" id="panel-middleware" data-tab="middleware" aria-labelledby="tab-middleware" tabindex="0" hidden>
@@ -505,48 +809,158 @@ flowchart TB
   class req,auth,rl,hdl,hdrs go
   class open side</pre></div>
     <div class="diagram-error" role="alert"></div>
-    <p class="placeholder-note">Middleware chain on <code>/api/v1/</code> (stacked bars in enforcement order): 1) Bearer validation (<code>RequireAPIKey</code> in <code>auth.go</code> — SHA-256 of <code>xmr_live_</code> looked up via the <code>GetAPIKeyWithOrgRPM</code> join, key plus Organisation plus rpm stashed in context, unknown or revoked to 401) BEFORE 2) Redis rate limiting (<code>RateLimit</code> in <code>ratelimit.go</code> — fixed one-minute window <code>rl:org:min</code> via atomic Lua INCR plus EXPIRE, per-Organisation counter shared across instances, ceiling from the org <code>rate_limit_rpm</code> mirror column or the global <code>RATE_LIMIT_RPM</code> default 60 per D10/D11) BEFORE 3) <code>invoice.Handler</code>. Every response carries <code>X-RateLimit-Limit</code>, <code>X-RateLimit-Remaining</code>, <code>X-RateLimit-Reset</code>; over-ceiling returns 429 <code>rate_limited</code> plus <code>Retry-After</code>. Redis down fails open (request allowed, never 500). Organisation identity comes FROM the key, so wrong-Organisation access reads as 404 not-found, never 403, per D8. Clickable learning cards arrive with ticket 07.</p>
+    <p class="placeholder-note">Middleware chain on <code>/api/v1/</code> (stacked bars in enforcement order): 1) Bearer validation (<code>RequireAPIKey</code> in <code>auth.go</code> — SHA-256 of <code>xmr_live_</code> looked up via the <code>GetAPIKeyWithOrgRPM</code> join, key plus Organisation plus rpm stashed in context, unknown or revoked to 401) BEFORE 2) Redis rate limiting (<code>RateLimit</code> in <code>ratelimit.go</code> — fixed one-minute window <code>rl:org:min</code> via atomic Lua INCR plus EXPIRE, per-Organisation counter shared across instances, ceiling from the org <code>rate_limit_rpm</code> mirror column or the global <code>RATE_LIMIT_RPM</code> default 60 per D10/D11) BEFORE 3) <code>invoice.Handler</code>. Every response carries <code>X-RateLimit-Limit</code>, <code>X-RateLimit-Remaining</code>, <code>X-RateLimit-Reset</code>; over-ceiling returns 429 <code>rate_limited</code> plus <code>Retry-After</code>. Redis down fails open (request allowed, never 500). Organisation identity comes FROM the key, so wrong-Organisation access reads as 404 not-found, never 403, per D8. Use the Card buttons below — or click any diagram node — for the full learning card.</p>
+    <div class="card-links" aria-label="Learning cards for the middleware chain">
+      <button type="button" data-card="apikey">Card: API Key</button>
+      <button type="button" data-card="ratelimit">Card: Rate limiting</button>
+      <button type="button" data-card="invoice">Card: Invoice</button>
+    </div>
   </section>
 
   <section role="tabpanel" id="panel-webhook-life" data-tab="webhook-life" aria-labelledby="tab-webhook" tabindex="0" hidden>
     <h2><span class="tab-index">9 / 11 ·</span> Webhook Lifecycle</h2>
-    <div class="diagram"><pre class="mermaid" data-diagram="webhook-life">%% Placeholder (ticket 06 draws the real state machine)
+    <div class="diagram"><pre class="mermaid" data-diagram="webhook-life">%% Webhook delivery state machine — internal/webhook/service.go + worker.go
+%% (system map 4.3, 9.4). Pending to delivered on 2xx; pending with the
+%% seven-step retry schedule otherwise; failed after the attempts ceiling.
+%% ONE ROW PER EVENT, updated in place across retries (not append-only).
 stateDiagram-v2
-  [*] --> pending
-  pending --> delivered : merchant webhook fires
-  pending --> failed : retry schedule exhausted
+  [*] --> w_pending: Enqueue creates row status pending plus River job MaxAttempts 7
+  w_pending --> w_delivered: POST merchant url 2xx HMAC X-XMRAll-Signature
+  w_pending --> w_pending: non-2xx retry 5s 30s 2m 10m 30m 2h 8h same row updated in place
+  w_pending --> w_failed: attempt 7 or more attempts ceiling
+  w_delivered --> [*]
+  w_failed --> [*]
+  note right of w_pending: ONE ROW PER EVENT updated in place, not a per-attempt log
   classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
   classDef side fill:#242b33,stroke:#8b949e,color:#9aa7b2
-  class pending,delivered,failed go</pre></div>
+  class w_pending,w_delivered,w_failed go</pre></div>
     <div class="diagram-error" role="alert"></div>
-    <p class="placeholder-note">Placeholder diagram — real state machine arrives with ticket 06.</p>
+    <p class="placeholder-note">Webhook machine (<code>internal/webhook/service.go</code> plus <code>worker.go</code>, system map §§4.3/9.4): <code>Enqueue</code> writes one row per invoice lifecycle event (<code>paid, underpaid, overpaid, expired</code>) with status <code>pending</code> and transactionally inserts the River job (<code>DeliveryArgs{WebhookID}</code>, <code>MaxAttempts 7</code>, D3). The <code>DeliveryWorker</code> signs the payload with <code>HMAC-SHA256(secret, payload)</code> and posts to the merchant URL with <code>X-XMRAll-Signature: sha256=&lt;hex&gt;</code> plus <code>X-XMRAll-Event: &lt;event&gt;</code>. A 2xx moves the row to <code>delivered</code>; anything else keeps it <code>pending</code> with <code>next_retry_at</code> per the seven-step schedule (5s → 30s → 2m → 10m → 30m → 2h → 8h). At 7 or more attempts the row moves to <code>failed</code>. The row is updated in place across retries — never an append-only per-attempt log. Use the Card buttons below — or click any diagram node — for the full learning card.</p>
+    <div class="card-links" aria-label="Learning cards for webhooks">
+      <button type="button" data-card="webhook">Card: Webhook row</button>
+      <button type="button" data-card="invoice">Card: Invoice</button>
+      <button type="button" data-card="organisation">Card: Organisation</button>
+    </div>
+    <p class="gap-badge"><strong>Known Gap:</strong> webhook secrets rest plaintext on the Go mirror row until D6 resolves — the HMAC secret the worker reads is effectively unencrypted.</p>
   </section>
 
   <section role="tabpanel" id="panel-invoice-tree" data-tab="invoice-tree" aria-labelledby="tab-invoice" tabindex="0" hidden>
     <h2><span class="tab-index">10 / 11 ·</span> Invoice Derivation</h2>
-    <div class="diagram"><pre class="mermaid" data-diagram="invoice-tree">%% Placeholder (ticket 06 draws the real derivation tree)
+    <div class="diagram"><pre class="mermaid" data-diagram="invoice-tree">%% Invoice status derivation — pure DeriveStatus fn (system map 5.2).
+%% Status is derived from summed Payments, amount due, and expiry;
+%% it is NEVER stored. Canonical terms: Payment (never transaction).
 flowchart TB
-  sum["SUM(Payment rows)"] --> decision{"covers amount due?"}
-  decision -- yes --> paid["paid"]
-  decision -- no --> partial["partially paid"]
+  i_sum["SUM of Payment rows for the Invoice<br/>plus amount_pico due plus expires_at"]
+  i_expired{"past expires_at<br/>and not fully paid?"}
+  i_exp["expired"]
+  i_cmp{"SUM vs amount due?"}
+  i_over["overpaid<br/>SUM greater than due"]
+  i_paid["paid<br/>SUM equals due"]
+  i_some{"SUM greater than 0?"}
+  i_pend["pending<br/>SUM equals 0, not expired"]
+  i_under["underpaid<br/>SUM between 0 and due, not expired"]
+  i_never["STATUS NEVER STORED<br/>pure DeriveStatus fn, no status column"]
+  i_sum --> i_expired
+  i_expired -- yes --> i_exp
+  i_expired -- no --> i_cmp
+  i_cmp -- greater than due --> i_over
+  i_cmp -- equals due --> i_paid
+  i_cmp -- less than due --> i_some
+  i_some -- no, SUM equals 0 --> i_pend
+  i_some -- yes --> i_under
+  i_never -.-> i_sum
   classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
-  class sum,decision,paid,partial go</pre></div>
+  classDef side fill:#242b33,stroke:#8b949e,color:#9aa7b2
+  class i_sum,i_exp,i_over,i_paid,i_pend,i_under,i_never go
+  class i_expired,i_cmp,i_some side</pre></div>
     <div class="diagram-error" role="alert"></div>
-    <p class="placeholder-note">Placeholder diagram — real derivation tree arrives with ticket 06.</p>
+    <p class="placeholder-note">Invoice tree (system map §5.2, <code>internal/invoice DeriveStatus</code>): status is a pure fold over Payment rows — <code>paid</code> (sum equals due), <code>overpaid</code> (sum greater than due), <code>pending</code> (sum equals 0, not expired), <code>underpaid</code> (sum between 0 and due, not expired), <code>expired</code> (past <code>expires_at</code> and not fully paid). Payment rows are the facts; status is the fold, never stored in any column. Amounts are XMR-only integer piconero (<code>amount_pico</code>), no fiat conversion in v1. Use the Card buttons below — or click any diagram node — for the full learning card.</p>
+    <div class="card-links" aria-label="Learning cards for invoices">
+      <button type="button" data-card="invoice">Card: Invoice</button>
+      <button type="button" data-card="payment">Card: Payment</button>
+      <button type="button" data-card="wallet">Card: Wallet</button>
+    </div>
   </section>
 
   <section role="tabpanel" id="panel-gaps" data-tab="gaps" aria-labelledby="tab-gaps" tabindex="0" hidden>
     <h2><span class="tab-index">11 / 11 ·</span> Gaps and Decisions</h2>
-    <div class="diagram"><pre class="mermaid" data-diagram="gaps">%% Placeholder (ticket 08 draws the real gaps overlay + D1-D13 index)
+    <div class="diagram"><pre class="mermaid" data-diagram="gaps">%% Gaps overlay — system map section 13 warnings pinned to components.
+%% stubKMS bites wallets plus webhook secrets; no-auth bites the internal API;
+%% oversimplified matching bites the poller.
 flowchart LR
-  gaps["Known Gaps (warning badges)"] --> affected["affected diagrams"]
-  decisions["Decisions D1-D13"] --> affected
+  g_kms["GAP view keys plus secrets effectively plaintext D6"]
+  g_auth["GAP internal API no auth trusted net only"]
+  g_match["GAP multi-Invoice-per-Wallet matching oversimplified"]
+  g_defer["GAP deferred cancel patch wallet endpoints permissions D9 CONTEXT placement"]
+  g_kms --> wallets["Wallet tracking record plus Webhook secret"]
+  g_auth --> internalapi["POST /internal/v1/* funnel"]
+  g_match --> poller["Go poller 30s tick"]
+  g_defer --> flows["End-to-End Flows plus Gaps list below"]
   classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
   classDef side fill:#242b33,stroke:#8b949e,color:#9aa7b2
-  class gaps,decisions side
-  class affected go</pre></div>
+  classDef gapstyle fill:#2a1215,stroke:#f87171,color:#e6edf3,stroke-width:2px
+  class wallets,poller,flows,internalapi go
+  class g_kms,g_auth,g_match,g_defer gapstyle</pre></div>
     <div class="diagram-error" role="alert"></div>
-    <p class="placeholder-note">Placeholder diagram — real gaps content arrives with ticket 08.</p>
+    <h3>Known Gaps (badges also pinned inline on the affected diagrams)</h3>
+    <ol>
+      <li><strong>View keys effectively unencrypted.</strong> <code>stubKMSClient</code> is the identity function until D6 resolves.
+        <button type="button" data-goto-tab="flows" data-flow="f92" data-diagram="flows-92" data-card="wallet">9.2 Wallet onboarding</button>
+        <button type="button" data-goto-tab="money-flow" data-diagram="money-flow" data-card="poller">Poller detail</button>
+        <button type="button" data-goto-tab="components" data-card="wallet">Components (Go sheet)</button></li>
+      <li><strong>Webhook secrets stored plaintext</strong> on the Go mirror row until D6 resolves.
+        <button type="button" data-goto-tab="flows" data-flow="f95" data-diagram="flows-95" data-card="webhook">9.5 Credentials &amp; config</button>
+        <button type="button" data-goto-tab="webhook-life" data-diagram="webhook-life" data-card="webhook">Webhook Lifecycle</button></li>
+      <li><strong>KMS provider unchosen (D6, blocking); LWS admin-key handling unbuilt (D7).</strong>
+        <button type="button" data-goto-tab="context" data-diagram="context" data-card="lws">Context</button>
+        <button type="button" data-goto-tab="components" data-card="lws">Components (Go sheet)</button></li>
+      <li><strong>Internal API has no auth middleware</strong> — relies entirely on network isolation.
+        <button type="button" data-goto-tab="gateway" data-diagram="gateway" data-card="gateway">Gateway Funnel</button>
+        <button type="button" data-goto-tab="context" data-diagram="context" data-card="gateway">Context</button></li>
+      <li><strong>Multi-Invoice-per-Wallet matching oversimplified</strong> — each tx is recorded against all open Invoices for the Wallet.
+        <button type="button" data-goto-tab="money-flow" data-diagram="money-flow" data-card="poller">Poller detail</button>
+        <button type="button" data-goto-tab="flows" data-flow="f94" data-diagram="flows-94" data-card="payment">9.4 Payment → Webhook</button></li>
+      <li><strong>Invoice cancel/patch plus direct Wallet/subaddress public endpoints deferred</strong> past v1.
+        <button type="button" data-goto-tab="flows" data-flow="f93" data-diagram="flows-93" data-card="invoice">9.3 Invoice creation</button>
+        <button type="button" data-goto-tab="middleware" data-diagram="middleware" data-card="apikey">Middleware Chain</button></li>
+      <li><strong>Organisation-configurable permission-editing UI deferred</strong> (<code>has_permission</code> wired at call sites, not editable).
+        <button type="button" data-goto-tab="data-split" data-diagram="data-split" data-card="accounts">Data Split</button></li>
+      <li><strong><code>CONTEXT.md</code> monorepo placement undecided; D9 subaddress limit TBD</strong> (blocks depletion monitoring).
+        <button type="button" data-goto-tab="money-flow" data-diagram="money-flow" data-card="poller">Poller detail</button></li>
+    </ol>
+    <h3>Decisions D1–D13 (one-line rationale each, with return links)</h3>
+    <ol>
+      <li><strong>D1 Locked</strong> — prefixed string PKs (<code>org_</code>/<code>wallet_</code>/<code>invoice_</code>) so boundary crossings are visible in review.
+        <button type="button" data-goto-tab="data-split" data-diagram="data-split" data-card="organisation">Data Split</button></li>
+      <li><strong>D2 Locked</strong> — LWS draft subaddress endpoints off-limits (unmerged plus security objection); default lookahead only.
+        <button type="button" data-goto-tab="money-flow" data-diagram="money-flow" data-card="lws">Poller detail</button></li>
+      <li><strong>D3 Locked</strong> — River for webhooks (transactional enqueue plus per-job locking; in-process ticker double-fires under scale).
+        <button type="button" data-goto-tab="flows" data-flow="f94" data-diagram="flows-94" data-card="webhook">9.4 Payment → Webhook</button>
+        <button type="button" data-goto-tab="webhook-life" data-diagram="webhook-life" data-card="webhook">Webhook Lifecycle</button></li>
+      <li><strong>D4 Locked</strong> — single Django→Go gateway <code>core/go_client.py</code> (retry, auth, timeout, error translation in one place).
+        <button type="button" data-goto-tab="gateway" data-diagram="gateway" data-card="gateway">Gateway Funnel</button></li>
+      <li><strong>D5 Locked</strong> — data/service layer before HTTP layer (domain designed first, HTTP as thin adapter).
+        <button type="button" data-goto-tab="components" data-card="payment">Components</button></li>
+      <li><strong>D6 Open (blocking)</strong> — KMS provider unchosen; identity stub means effectively-plaintext view keys and secrets.
+        <button type="button" data-goto-tab="flows" data-flow="f92" data-diagram="flows-92" data-card="wallet">9.2 Wallet onboarding</button></li>
+      <li><strong>D7 Open</strong> — LWS admin-key handling (recommend KMS, network isolation, audit logging), not built.
+        <button type="button" data-goto-tab="context" data-diagram="context" data-card="lws">Context</button></li>
+      <li><strong>D8 Locked</strong> — wrong-Organisation reads as 404 not 403 (anti-enumeration); Idempotency-Key per-(Organisation, key), 24h, 409 on body mismatch.
+        <button type="button" data-goto-tab="flows" data-flow="f93" data-diagram="flows-93" data-card="invoice">9.3 Invoice creation</button>
+        <button type="button" data-goto-tab="middleware" data-diagram="middleware" data-card="apikey">Middleware Chain</button></li>
+      <li><strong>D9 Open</strong> — LWS per-account subaddress limit TBD (blocks depletion monitoring).
+        <button type="button" data-goto-tab="money-flow" data-diagram="money-flow" data-card="poller">Poller detail</button></li>
+      <li><strong>D10 Locked</strong> — 60 requests/minute per Organisation, Redis fixed-window via atomic Lua, fail-open on Redis failure.
+        <button type="button" data-goto-tab="middleware" data-diagram="middleware" data-card="ratelimit">Middleware Chain</button></li>
+      <li><strong>D11 Locked</strong> — per-Organisation rpm override column on the Go mirror row, synced from Django plans (NULL means default, no redeploy).
+        <button type="button" data-goto-tab="flows" data-flow="f95" data-diagram="flows-95" data-card="ratelimit">9.5 Credentials &amp; config</button></li>
+      <li><strong>D12 Locked</strong> — webhook config push-on-save; Go mirror row is the source of truth at delivery; Django generates the secret and stores nothing.
+        <button type="button" data-goto-tab="flows" data-flow="f95" data-diagram="flows-95" data-card="webhook">9.5 Credentials &amp; config</button>
+        <button type="button" data-goto-tab="gateway" data-diagram="gateway" data-card="gateway">Gateway Funnel</button></li>
+      <li><strong>D13 Locked</strong> — invoice proxy auth hidden in <code>go_client</code> (transient key mint per call; views pass only the Organisation ID).
+        <button type="button" data-goto-tab="gateway" data-diagram="gateway" data-card="gateway">Gateway Funnel</button>
+        <button type="button" data-goto-tab="flows" data-flow="f93" data-diagram="flows-93" data-card="invoice">9.3 Invoice creation</button></li>
+    </ol>
   </section>
 </main>
 
@@ -591,7 +1005,30 @@ flowchart LR
 
   // Render lazily: hidden panels have no layout box, so Mermaid measures
   // them only once they become visible. Failures surface inline, never blank.
+  // Flows tab renders per-flow for the same reason: hidden flow diagrams
+  // have no layout box either (ticket 05).
+  var renderedFlows = {};
+  function renderActiveFlow() {
+    var panel = panels.flows;
+    if (!panel) return;
+    var active = panel.querySelector(".flow-diagram.active .mermaid");
+    if (!active) return;
+    var key = active.getAttribute("data-diagram");
+    if (renderedFlows[key]) return;
+    try {
+      var result = mermaid.run({ nodes: [active] });
+      if (result && typeof result.catch === "function") {
+        result.then(function () { renderedFlows[key] = true; },
+                    function (err) { showError(panel, err); });
+      } else {
+        renderedFlows[key] = true;
+      }
+    } catch (err) {
+      showError(panel, err);
+    }
+  }
   function renderPanel(id) {
+    if (id === "flows") { renderActiveFlow(); return; }
     if (rendered[id]) return;
     var panel = panels[id];
     if (!panel) return;
@@ -661,6 +1098,25 @@ flowchart LR
     activate(ORDER[Math.min(ORDER.length - 1, idx + 1)], false);
   });
 
+  // Ticket 05: per-flow sub-navigation inside the flows tab.
+  var flowBtns = Array.prototype.slice.call(
+    document.querySelectorAll('#panel-flows .subnav button[data-flow]'));
+  var flowDiagrams = Array.prototype.slice.call(
+    document.querySelectorAll('#panel-flows .flow-diagram'));
+  flowBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var target = btn.getAttribute("data-flow");
+      flowBtns.forEach(function (b) {
+        b.setAttribute("aria-pressed",
+          b.getAttribute("data-flow") === target ? "true" : "false");
+      });
+      flowDiagrams.forEach(function (d) {
+        d.classList.toggle("active", d.id === "flow-" + target);
+      });
+      renderActiveFlow();
+    });
+  });
+
   window.addEventListener("hashchange", function () {
     var id = window.location.hash.replace(/^#\//, "");
     if (ORDER.indexOf(id) !== -1 && id !== currentId()) activate(id, false);
@@ -686,6 +1142,411 @@ flowchart LR
 
   var start = window.location.hash.replace(/^#\//, "");
   activate(ORDER.indexOf(start) !== -1 ? start : ORDER[0], false);
+})();
+</script>
+<script>
+(function () {
+  "use strict";
+  /* Tickets 07-08: learning cards, SVG node clicks, global search, gap return-links. */
+
+  var TAB_NAMES = {
+    "context": "1 · Context", "data-split": "2 · Data Split",
+    "gateway": "3 · Gateway Funnel", "money-flow": "4 · Money Flow",
+    "deployment": "5 · Deployment", "components": "6 · Components",
+    "flows": "7 · End-to-End Flows", "middleware": "8 · Middleware Chain",
+    "webhook-life": "9 · Webhook Lifecycle", "invoice-tree": "10 · Invoice Derivation",
+    "gaps": "11 · Gaps and Decisions"
+  };
+
+  var CARDS = {
+    "organisation": {
+      title: "Organisation (tenant boundary)",
+      description: "The merchant account that owns <code>Wallet</code> records, <code>Membership</code> links, and webhook config. <code>Django</code> is the source of truth; <code>Go</code> holds a read-mirror synced on create and delete. Never shortened to Org in labels.",
+      idScheme: "<code>org_&lt;uuid&gt;</code> — prefixed string primary key in both databases (Django <code>CharField</code>, Go <code>TEXT</code>). The prefix marks rows that cross the database boundary (D1).",
+      owner: "Django control plane (source of truth, <code>xmrall_django</code>) plus Go payment engine (read-mirror row in <code>xmrall_go.organisations</code> — never the source of truth).",
+      drill: ["apps/accounts/services.py::register_user_and_org/sync_org_to_go", "backend-go_v1/internal/org/service.go + handler.go", "backend-go_v1/queries/organisation.sql", "backend-go_v1/migrations/000001 + 000008 + 000010"],
+      decisions: ["D1 Locked — prefixed IDs make boundary crossings visible in review", "D8 Locked — wrong-Organisation reads return 404, never 403", "D11 Locked — per-Organisation rpm override lives on the mirror row", "D12 Locked — webhook config lives on the mirror row; Django stores nothing"],
+      gaps: ["Internal API has no auth — mirror sync relies entirely on network isolation", "Webhook secrets on this row rest plaintext until D6 resolves"]
+    },
+    "wallet": {
+      title: "Wallet (tracking record)",
+      description: "xmrall internal record of a merchant address plus view key, used to scan for and attribute incoming Payments. Not a cryptographic wallet — xmrall holds no spend key and never generates or receives one.",
+      idScheme: "<code>wallet_&lt;uuid&gt;</code> — prefixed string primary key minted by Go; Django references the same string and stores nothing locally (D1).",
+      owner: "Django creates and manages it via the dashboard (live-proxy only); Go consumes it to drive LWS scanning (<code>xmrall_go.wallets</code>).",
+      drill: ["apps/billing/views.py::WalletList/CreateView", "core/go_client.py::create/get/list_wallets", "internal/wallet/service.go + handler.go + kms.go", "queries/wallet.sql", "migrations/000002"],
+      decisions: ["D1 Locked — wallet_ prefix marks the cross-boundary row", "D2 Locked — LWS default lookahead only; never provision/upsert/get_subaddrs", "D6 Open — KMS envelope encryption for view keys; identity stub today"],
+      gaps: ["View keys rest effectively UNENCRYPTED (stubKMS identity) until D6", "Poller matches every tx against every open Invoice for the Wallet (oversimplified)"]
+    },
+    "invoice": {
+      title: "Invoice (bounded payment request)",
+      description: "A trackable request for a specific payment against a Wallet. Watched via LWS until paid, mismatched, or expired, then closed out with a Webhook. Status is derived from summed Payments, never stored.",
+      idScheme: "<code>invoice_&lt;uuid&gt;</code> — prefixed string primary key minted by Go on Create; idempotency rows use <code>idemkey_&lt;uuid&gt;</code> (D1, D8).",
+      owner: "Go is the source of truth (<code>xmrall_go.invoices</code> plus <code>idempotency_keys</code>); Django Invoices pages are a pure live-proxy with zero local storage.",
+      drill: ["apps/billing/views.py::InvoiceList/DetailView", "go_client::list/get_invoice (+_pick_api_key_token)", "internal/invoice/service.go + handler.go", "queries/invoice.sql", "migrations/000004 + 000005 + 000007"],
+      decisions: ["D8 Locked — Idempotency-Key required per (Organisation, key), 24h; 409 on body mismatch; wrong-Organisation gives 404", "D13 Locked — dashboard reads hide a transient key mint inside go_client"],
+      gaps: ["Cancel/patch plus direct Wallet/subaddress public endpoints deferred past v1"]
+    },
+    "payment": {
+      title: "Payment (one detected on-chain tx)",
+      description: "One on-chain payment matched to an Invoice. One row per detected payment — supports partial and multiple payments per Invoice, and each row is its own webhook-eligible fact. Canonical term: never transaction for this concept.",
+      idScheme: "<code>BIGSERIAL</code> — Go-internal auto-increment; Django never references Payment IDs, so no prefix is required (D1).",
+      owner: "Go only (<code>xmrall_go.payments</code>, UNIQUE on invoice plus tx). No HTTP layer; Django sees only the derived Invoice status.",
+      drill: ["internal/payment/service.go", "queries/payment.sql", "migrations/000006 (no Django counterpart — Go-only)"],
+      decisions: ["D5 Locked — DB layer before HTTP layer; Payment has no HTTP layer at all"],
+      gaps: ["Each tx is recorded against ALL open Invoices for the Wallet (oversimplified matching)"]
+    },
+    "webhook": {
+      title: "Webhook (delivery row)",
+      description: "An HMAC-signed HTTP notification to the merchant endpoint for one invoice lifecycle event (paid, underpaid, overpaid, expired). One row per event, updated in place across retries — not an append-only per-attempt log. Distinct from the lifecycle event itself.",
+      idScheme: "<code>BIGSERIAL</code> — Go-internal; Django never references Webhook IDs (D1). Signed with <code>X-XMRAll-Signature: sha256=&lt;hex&gt;</code> plus <code>X-XMRAll-Event: &lt;event&gt;</code>.",
+      owner: "Go only for delivery and retries (<code>xmrall_go.webhooks</code> plus River tables); Django only edits the endpoint URL and secret config via live-proxy.",
+      drill: ["apps/organisations/views.py::WebhookConfigView", "go_client::push/get_webhook_config", "internal/org/service.go::SetWebhookConfig + internal/webhook/service.go + worker.go", "queries/webhook.sql", "migrations/000008 + 000009"],
+      decisions: ["D3 Locked — River: transactional enqueue plus per-job locking, correct under scale", "D12 Locked — push-on-save; the Go mirror row is the source of truth at delivery"],
+      gaps: ["Webhook secrets rest PLAINTEXT on the mirror row until D6 resolves"]
+    },
+    "gateway": {
+      title: "go_client (the only gateway, D4)",
+      description: "The single deep module through which ALL Django-to-Go traffic flows. Hides base URL, 5s timeout, 2 attempts with 0.5s sleep, retry on 5xx, and error-envelope translation. Callers see plain dicts and lists or a typed <code>GoServiceError</code> — never transport exceptions.",
+      idScheme: "Not a row — no ID. Organisation, Wallet, and Invoice IDs pass through it as <code>org_</code> / <code>wallet_</code> / <code>invoice_</code> strings.",
+      owner: "Django (<code>frontend-django_v1/core/go_client.py</code>). Reaches Go <code>/internal/v1/*</code> (trusted net, no auth) and <code>/api/v1/invoices</code> (transient Bearer).",
+      drill: ["core/go_client.py (+ core/test_go_client.py)", "frontend-django_v1/config/urls.py (dashboard wiring)", "go_client function-to-route table (system map section 6)"],
+      decisions: ["D4 Locked — one gateway module owns all retry, auth, timeout, and error translation", "D13 Locked — transient key mint per invoice call, hidden from views"],
+      gaps: ["Adds no credentials itself — the trusted-net assumption is the exposure if isolation fails"]
+    },
+    "poller": {
+      title: "Go poller (background loop)",
+      description: "Background loop (every <code>POLL_INTERVAL</code>, 30s default) that lists all Wallets, fetches new chain transfers per Wallet from LWS, records Payments, derives Invoice status, and enqueues a webhook job only when the status changed.",
+      idScheme: "Not a row — touches <code>wallet_</code> and <code>invoice_</code> IDs plus BIGSERIAL Payment and Webhook rows.",
+      owner: "Go only (<code>internal/lws/poller.go</code> plus <code>client.go</code>). Reads <code>xmrall_go</code>; never touches Django.",
+      drill: ["internal/lws/client.go + poller.go (no Django counterpart)", "internal/payment/service.go (Record)", "internal/invoice DeriveStatus (pure fold)", "internal/webhook Enqueue (transactional)"],
+      decisions: ["D2 Locked — default LWS lookahead only for address coverage", "D3 Locked — status changes enqueue transactionally via River", "D9 Open — per-account subaddress limit TBD; blocks depletion monitoring"],
+      gaps: ["Matches every tx against every open Invoice for the Wallet (oversimplified)", "D9 limit still undetermined"]
+    },
+    "lws": {
+      title: "LWS (monero-lws)",
+      description: "Light wallet server watching registered addresses. Go drives it through a hand-rolled stdlib HTTP wrapper: <code>/add_account</code>, <code>/remove_account</code>, <code>/rescan_account</code>, <code>/get_address_txs</code>. Chain data arrives from monerod over ZeroMQ.",
+      idScheme: "External sidecar — keyed by address plus view key, not by xmrall IDs.",
+      owner: "Sidecar (muted tone). Driven only by Go <code>internal/lws</code>; Django never touches it.",
+      drill: ["internal/lws/client.go (Register/Remove/RescanAccount, GetAddressTxs)"],
+      decisions: ["D2 Locked — draft subaddress endpoints off-limits; lookahead only", "D7 Open — admin-key handling unbuilt (recommend KMS, isolation, audit)"],
+      gaps: ["D7 unbuilt; local LWS_URL is a dummy (calls fail but do not crash)"]
+    },
+    "river": {
+      title: "River (webhook job queue)",
+      description: "Postgres-native job queue for webhook delivery and retries. Transactional enqueue (job row commits with the Webhook row) plus per-job locking keep delivery correct under horizontal scale, where an in-process ticker would double-fire.",
+      idScheme: "Jobs live in auto-managed <code>river_*</code> tables inside Go Postgres (<code>DeliveryArgs{WebhookID}</code>, <code>MaxAttempts 7</code>).",
+      owner: "Go only (<code>internal/webhook/service.go</code> Enqueue plus <code>worker.go</code> DeliveryWorker; tables via rivermigrate).",
+      drill: ["internal/webhook/service.go + worker.go", "backend-go_v1/main.go (River client plus workers wiring)"],
+      decisions: ["D3 Locked — River over an in-process ticker for safe enqueue under scale"],
+      gaps: ["None directly — the seven-step retry schedule is exact and transcribed"]
+    },
+    "apikey": {
+      title: "API Key (Bearer credential)",
+      description: "Bearer credential (<code>xmr_live_</code> plus random hex) authenticating merchant requests to the Go public API. Scoped to an Organisation, not a user. Plaintext exists only in the create response; storage is a SHA-256 hash plus a display prefix.",
+      idScheme: "Row <code>apikey_&lt;uuid&gt;</code>; token <code>xmr_live_&lt;32hex&gt;</code> stored as <code>token_hash</code> (SHA-256 UNIQUE) with <code>display_prefix</code>; revoke sets <code>revoked_at</code>.",
+      owner: "Go is the source of truth (<code>xmrall_go.api_keys</code>, validated on every request); Django billing pages display via live-proxy only.",
+      drill: ["apps/billing/views.py::ApiKey list/create/revoke", "go_client::create/list/revoke_api_key", "internal/apikey/service.go + handler.go", "queries/api_key.sql", "migrations/000003"],
+      decisions: ["D8 Locked — wrong-Organisation key reads as 404 (anti-enumeration)", "D10 Locked — 60 rpm per Organisation, Redis fixed-window, fail-open", "D13 Locked — go_client mints transient keys for dashboard invoice reads"],
+      gaps: ["None directly — revoked keys are rejected by Validate with 401"]
+    },
+    "ratelimit": {
+      title: "Rate limiting (per-Organisation)",
+      description: "Fixed one-minute window counter per Organisation (<code>rl:org:min</code>) in Redis, incremented by an atomic Lua script so the count is shared across instances. Over-ceiling returns 429 plus <code>Retry-After</code>; every response carries <code>X-RateLimit-*</code> headers. Redis failure fails open.",
+      idScheme: "Counter key <code>rl:&lt;org&gt;:&lt;min&gt;</code>; ceiling from the mirror <code>rate_limit_rpm</code> column or the global <code>RATE_LIMIT_RPM</code> default 60.",
+      owner: "Go middleware (<code>internal/middleware/ratelimit.go</code>); counter in Redis; ceiling synced from Django plans via <code>go_client.set_rate_limit_rpm</code>.",
+      drill: ["internal/middleware/ratelimit.go + auth.go", "apps/billing/services.py::sync_org_rate_limit/sync_plan_rate_limit", "go_client::set_rate_limit_rpm", "migrations/000010"],
+      decisions: ["D10 Locked — 60 rpm default, Redis Lua atomic window, fail-open", "D11 Locked — per-Organisation override column; NULL means the global default"],
+      gaps: ["None directly — fail-open is deliberate so Redis is never a hard dependency"]
+    },
+    "accounts": {
+      title: "Django-only rows (User, Membership, Plan, Subscription)",
+      description: "Control-plane rows Go never sees: <code>User</code> (human login), <code>Membership</code> (user into Organisation with ADMIN, OWNER, or MEMBER), <code>Plan</code> (rate tier definition), <code>Subscription</code> (Organisation into Plan, at most one active). Django stores nothing for Wallets, Invoices, API keys, or webhook config.",
+      idScheme: "Plain <code>UUID7</code> (User, Membership) and <code>BigAuto</code> (Plan, Subscription) — no prefix, because these IDs never cross the database boundary (D1).",
+      owner: "Django only (<code>xmrall_django</code>). Go learns about plans solely as the synced rpm scalar.",
+      drill: ["apps/accounts/models.py + services.py", "apps/organisations/models.py (Organisation + Membership)", "apps/billing/models.py + admin.py (Plan + Subscription)"],
+      decisions: ["D1 Locked — internal-only rows keep plain IDs by rule", "D11 Locked — plans sync to Go as one scalar, never as rows"],
+      gaps: ["Permission-editing UI deferred (has_permission wired, not editable)"]
+    }
+  };
+
+  var SEARCH_INDEX = [
+    {a:["orguuid"], t:"context", f:null, d:"context", n:"Django-DB / Go-DB string-ID correlation", c:"organisation", h:"IDs correlate across databases, never FKs"},
+    {a:["orguuid","organisation"], t:"data-split", f:null, d:"data-split", n:"Organisation org_UUID", c:"organisation", h:"Source of truth plus read-mirror"},
+    {a:["postinternalv1organisation","syncorganisation"], t:"gateway", f:null, d:"gateway", n:"sync_organisation arrow", c:"gateway", h:"D4 funnel"},
+    {a:["postinternalv1organisation","registeruserandorg"], t:"flows", f:"f91", d:"flows-91", n:"9.1 ATOMIC User + Organisation + Membership", c:"organisation", h:"Signup mirror sequence"},
+    {a:["registeruserandorg","oncommit"], t:"flows", f:"f91", d:"flows-91", n:"9.1 on_commit sync", c:"organisation", h:"Atomic signup"},
+    {a:["postinternalv1wallet","createwallet"], t:"flows", f:"f92", d:"flows-92", n:"9.2 create_wallet chain", c:"wallet", h:"Wallet onboarding sequence"},
+    {a:["walletuuid"], t:"data-split", f:null, d:"data-split", n:"Wallet tracking record wallet_UUID", c:"wallet", h:"Go ER"},
+    {a:["walletuuid","wallets"], t:"gateway", f:null, d:"gateway", n:"create/get/list_wallets arrows", c:"gateway", h:"D4 funnel"},
+    {a:["postapiv1invoices"], t:"flows", f:"f93", d:"flows-93", n:"9.3 POST /api/v1/invoices", c:"invoice", h:"Idempotent creation sequence"},
+    {a:["postapiv1invoices"], t:"middleware", f:null, d:"middleware", n:"invoice.Handler", c:"invoice", h:"Bearer, rate limit, handler order"},
+    {a:["postapiv1invoices"], t:"context", f:null, d:"context", n:"Merchant server API edge", c:"invoice", h:"Bearer plus Idempotency-Key"},
+    {a:["idempotencykey","idempotency"], t:"flows", f:"f93", d:"flows-93", n:"9.3 same-body replay vs 409", c:"invoice", h:"D8 idempotency check"},
+    {a:["idempotencykey"], t:"middleware", f:null, d:"middleware", n:"Merchant request headers", c:"invoice", h:"Idempotency-Key required"},
+    {a:["d8"], t:"flows", f:"f93", d:"flows-93", n:"9.3 409 conflict", c:"invoice", h:"D8 body mismatch"},
+    {a:["d8"], t:"middleware", f:null, d:"middleware", n:"Wrong-Organisation 404", c:"apikey", h:"D8 anti-enumeration"},
+    {a:["d8"], t:"gateway", f:null, d:"gateway", n:"Wrong-Organisation not_found", c:"gateway", h:"D8 across the boundary"},
+    {a:["d3","river","deliveryargs","maxattempts"], t:"flows", f:"f94", d:"flows-94", n:"9.4 transactional River enqueue", c:"webhook", h:"D3 core loop"},
+    {a:["d3","river"], t:"webhook-life", f:null, d:"webhook-life", n:"Pending with retry schedule", c:"webhook", h:"D3 state machine"},
+    {a:["d3","river"], t:"money-flow", f:null, d:"money-flow", n:"Enqueue branch", c:"poller", h:"D3 poller detail"},
+    {a:["xxmrallsignature","hmac","xxmrallevent"], t:"flows", f:"f94", d:"flows-94", n:"9.4 HMAC-signed POST", c:"webhook", h:"Signed delivery headers"},
+    {a:["xxmrallsignature","hmac"], t:"webhook-life", f:null, d:"webhook-life", n:"Pending to delivered on 2xx", c:"webhook", h:"HMAC delivery"},
+    {a:["xxmrallsignature"], t:"context", f:null, d:"context", n:"Webhook delivery row edge", c:"webhook", h:"Merchant server receives POST"},
+    {a:["invoiceuuid"], t:"data-split", f:null, d:"data-split", n:"Invoice invoice_UUID", c:"invoice", h:"Go ER"},
+    {a:["invoiceuuid","derivestatus"], t:"invoice-tree", f:null, d:"invoice-tree", n:"Derivation decision tree", c:"invoice", h:"Status never stored"},
+    {a:["derivestatus"], t:"money-flow", f:null, d:"money-flow", n:"DeriveStatus branch", c:"invoice", h:"Poller detail"},
+    {a:["xmrlive","bearer","requireapikey"], t:"middleware", f:null, d:"middleware", n:"Bearer validation bar", c:"apikey", h:"Auth before rate limit"},
+    {a:["xmrlive","createapikey"], t:"flows", f:"f95", d:"flows-95", n:"9.5 mint once show once", c:"apikey", h:"Credential management"},
+    {a:["xmrlive"], t:"gateway", f:null, d:"gateway", n:"D13 transient-key loop-back", c:"gateway", h:"Hidden second call"},
+    {a:["d4","goclient"], t:"gateway", f:null, d:"gateway", n:"go_client narrow column", c:"gateway", h:"D4 funnel"},
+    {a:["d4","goclient"], t:"context", f:null, d:"context", n:"go_client gateway box", c:"gateway", h:"D4 boundary"},
+    {a:["ratelimit","429","retryafter","rlorgmin","rpm"], t:"middleware", f:null, d:"middleware", n:"Redis rate limiting bar", c:"ratelimit", h:"D10 fixed window"},
+    {a:["ratelimit","setratelimitrpm","syncplanratelimit"], t:"flows", f:"f95", d:"flows-95", n:"9.5 rate tier sync", c:"ratelimit", h:"D11 no redeploy"},
+    {a:["lws","addaccount","getaddresstxs","monerolws"], t:"flows", f:"f92", d:"flows-92", n:"9.2 LWS /add_account", c:"lws", h:"Chain registration"},
+    {a:["lws","getaddresstxs","listallwallets","pollinterval"], t:"money-flow", f:null, d:"money-flow", n:"Per-Wallet chain fetch", c:"poller", h:"Poller detail"},
+    {a:["payment"], t:"money-flow", f:null, d:"money-flow", n:"payment.Record no-op branch", c:"payment", h:"Duplicate-tx dedupe"},
+    {a:["payment"], t:"flows", f:"f94", d:"flows-94", n:"9.4 Payment per tx", c:"payment", h:"Core loop"},
+    {a:["webhook","webhookconfigview","pushwebhookconfig"], t:"webhook-life", f:null, d:"webhook-life", n:"Webhook state machine", c:"webhook", h:"Pending, delivered, failed"},
+    {a:["d12","pushwebhookconfig","tokenhex","secretprefix"], t:"flows", f:"f95", d:"flows-95", n:"9.5 push-on-save", c:"webhook", h:"D12 Django generates secret"},
+    {a:["d12"], t:"gateway", f:null, d:"gateway", n:"push/get_webhook_config arrows", c:"gateway", h:"D12 funnel"},
+    {a:["membership","subscription","bigauto"], t:"data-split", f:null, d:"data-split", n:"User-Membership-Organisation triangle", c:"accounts", h:"Django ER"},
+    {a:["d1"], t:"data-split", f:null, d:"data-split", n:"ID scheme annotations", c:"organisation", h:"D1 prefix rationale"},
+    {a:["d2","subaddr","lookahead"], t:"money-flow", f:null, d:"money-flow", n:"LWS fetch (lookahead only)", c:"lws", h:"D2 off-limits endpoints"},
+    {a:["d5","fakequerier"], t:"components", f:null, d:"components-go", n:"Go sheet DI note", c:"payment", h:"D5 DB before HTTP"},
+    {a:["d6","stubkms","kms","plaintext"], t:"flows", f:"f92", d:"flows-92", n:"9.2 KMS-encrypted view key", c:"wallet", h:"D6 open, stub today"},
+    {a:["d6","stubkms","plaintext"], t:"components", f:null, d:"components-go", n:"kms.go KMSClient iface", c:"wallet", h:"D6 gap badge"},
+    {a:["d7"], t:"context", f:null, d:"context", n:"KMS stub sidecar", c:"lws", h:"D7 admin key unbuilt"},
+    {a:["d9"], t:"money-flow", f:null, d:"money-flow", n:"Known simplification note", c:"poller", h:"D9 limit TBD"},
+    {a:["d10"], t:"middleware", f:null, d:"middleware", n:"60 rpm default", c:"ratelimit", h:"D10 Redis window"},
+    {a:["d11"], t:"flows", f:"f95", d:"flows-95", n:"9.5 rpm column sync", c:"ratelimit", h:"D11 mirror column"},
+    {a:["d13","transient","pickapikeytoken"], t:"gateway", f:null, d:"gateway", n:"D13 loop-back", c:"gateway", h:"Transient key mint"},
+    {a:["d13"], t:"flows", f:"f93", d:"flows-93", n:"9.3 dashboard live-proxy note", c:"invoice", h:"D13 same endpoints"},
+    {a:["404","notfound"], t:"gateway", f:null, d:"gateway", n:"Wrong-Organisation not_found", c:"gateway", h:"D8 boundary"},
+    {a:["409","conflict"], t:"flows", f:"f93", d:"flows-93", n:"9.3 hash mismatch 409", c:"invoice", h:"D8 conflict"},
+    {a:["cancel","patch"], t:"gaps", f:null, d:"gaps", n:"Gap 6 deferred endpoints", c:"invoice", h:"Past v1"},
+    {a:["haspermission","permission"], t:"gaps", f:null, d:"gaps", n:"Gap 7 permission UI", c:"accounts", h:"Wired not editable"},
+    {a:["docker","compose","5434","5433","8000","3001"], t:"deployment", f:null, d:"deployment", n:"Five containers", c:"lws", h:"Rebuild vs hot-reload"},
+    {a:["zeromq","monerod","monerochain"], t:"flows", f:"f94", d:"flows-94", n:"9.4 chain to LWS", c:"lws", h:"ZMQ push"},
+    {a:["overpaid","underpaid","expired","paid"], t:"invoice-tree", f:null, d:"invoice-tree", n:"Status leaves", c:"invoice", h:"Five derived statuses"},
+    {a:["retry","schedule","attemptsceiling"], t:"webhook-life", f:null, d:"webhook-life", n:"Seven-step retry schedule", c:"webhook", h:"5s to 8h, ceiling 7"}
+  ];
+
+  /* Ordered SVG node matchers: first normalized-text hit wins. */
+  var CLICK_RULES = [
+    ["gateway", ["goclient", "gateway", "internalv1"]],
+    ["poller", ["poller", "listallwallets", "getaddresstxs", "pollinterval"]],
+    ["invoice", ["overpaid", "underpaid", "expir", "invoice", "idemkey", "idempotency", "derivestatus", "transient"]],
+    ["webhook", ["webhook", "deliveryworker", "hmac", "xxmrall", "delivered", "failed", "pending", "enqueue"]],
+    ["river", ["river", "deliveryargs", "maxattempts"]],
+    ["payment", ["payment"]],
+    ["lws", ["monerolws", "monerod", "zeromq", "addaccount", "removeaccount", "rescanaccount", "getaddress", "subaddr", "kms", "stubkms"]],
+    ["wallet", ["wallet", "viewkey"]],
+    ["apikey", ["apikey", "xmrlive", "bearer", "requireapikey", "revoke"]],
+    ["ratelimit", ["ratelimit", "redis", "rpm", "429", "retryafter"]],
+    ["organisation", ["organisation", "orguuid", "mirror", "org"]],
+    ["accounts", ["membership", "subscription", "bigauto", "emailverification", "argon2", "appsaccounts", "appsbilling", "abstractbaseuser"]]
+  ];
+
+  var panel = document.getElementById("detail-panel");
+  var searchInput = document.getElementById("global-search");
+  var searchBox = document.getElementById("search-results");
+  var highlighted = [];
+
+  function norm(s) { return String(s).toLowerCase().replace(/[^a-z0-9]/g, ""); }
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function matchNode(text) {
+    var t = norm(text);
+    if (!t) return null;
+    for (var i = 0; i < CLICK_RULES.length; i++) {
+      var key = CLICK_RULES[i][0];
+      var aliases = CLICK_RULES[i][1];
+      for (var j = 0; j < aliases.length; j++) {
+        if (t.indexOf(aliases[j]) !== -1) {
+          if (key === "payment" && t.indexOf("paymentengine") !== -1) return null;
+          return key;
+        }
+      }
+    }
+    return null;
+  }
+
+  function showCard(key) {
+    var c = CARDS[key];
+    if (!c || !panel) return;
+    var html = '<button type="button" class="close-btn">&larr; Close</button>';
+    html += "<h2>" + esc(c.title) + "</h2>";
+    html += "<h3>Description</h3><p>" + c.description + "</p>";
+    html += "<h3>ID scheme</h3><p>" + c.idScheme + "</p>";
+    html += "<h3>Owner (service + database)</h3><p>" + c.owner + "</p>";
+    html += "<h3>Code drill-down (click to copy)</h3>";
+    c.drill.forEach(function (entry) {
+      html += '<div class="drill"><code>' + esc(entry) + '</code>' +
+        '<button type="button" data-copy="' + esc(entry) + '">Copy</button></div>';
+    });
+    html += "<h3>Related decisions</h3><ul>";
+    c.decisions.forEach(function (d) { html += "<li>" + d + "</li>"; });
+    html += "</ul><h3>Related gaps</h3><ul>";
+    c.gaps.forEach(function (g) { html += "<li>" + g + "</li>"; });
+    html += "</ul>";
+    panel.innerHTML = html;
+    panel.removeAttribute("hidden");
+    var closeBtn = panel.querySelector(".close-btn");
+    if (closeBtn) closeBtn.focus();
+  }
+
+  function hideCard() {
+    if (!panel) return;
+    panel.setAttribute("hidden", "");
+  }
+
+  function copyText(text, btn) {
+    function done(ok) {
+      btn.textContent = ok ? "Copied" : "Copy failed";
+      setTimeout(function () { btn.textContent = "Copy"; }, 1200);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+    } else {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { done(document.execCommand("copy")); } catch (e) { done(false); }
+      document.body.removeChild(ta);
+    }
+  }
+
+  function clearHighlights() {
+    highlighted.forEach(function (el) { el.removeAttribute("style"); });
+    highlighted = [];
+    Array.prototype.forEach.call(document.querySelectorAll(".diagram.flash"), function (d) {
+      d.classList.remove("flash");
+    });
+  }
+
+  function flashDiagram(key, query) {
+    clearHighlights();
+    var node = document.querySelector('.mermaid[data-diagram="' + key + '"]');
+    var box = null;
+    if (node) {
+      if (typeof node.closest === "function") box = node.closest(".diagram");
+      if (!box && node.parentElement) box = node.parentElement;
+    }
+    if (!box) return;
+    if (typeof box.scrollIntoView === "function") box.scrollIntoView({ block: "center" });
+    box.classList.add("flash");
+    if (query && query.length >= 3) {
+      var texts = box.querySelectorAll("svg text");
+      Array.prototype.forEach.call(texts, function (t) {
+        if (norm(t.textContent).indexOf(query) !== -1) {
+          t.style.fontWeight = "bold";
+          t.style.fill = "#58a6ff";
+          highlighted.push(t);
+        }
+      });
+    }
+    setTimeout(function () { box.classList.remove("flash"); }, 2200);
+  }
+
+  function gotoRef(tab, flow, diagram, card, query) {
+    if (tab) {
+      var tabBtn = document.querySelector('[role="tab"][data-tab="' + tab + '"]');
+      if (tabBtn) tabBtn.click();
+    }
+    if (flow) {
+      var flowBtn = document.querySelector('#panel-flows .subnav button[data-flow="' + flow + '"]');
+      if (flowBtn) flowBtn.click();
+    }
+    if (diagram) flashDiagram(diagram, query);
+    if (card) showCard(card);
+  }
+
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!t || typeof t.closest !== "function") return;
+    var copyBtn = t.closest("#detail-panel .drill button");
+    if (copyBtn) { copyText(copyBtn.getAttribute("data-copy"), copyBtn); return; }
+    var closeBtn = t.closest("#detail-panel .close-btn");
+    if (closeBtn) { hideCard(); return; }
+    var gotoBtn = t.closest("[data-goto-tab]");
+    if (gotoBtn) {
+      gotoRef(gotoBtn.getAttribute("data-goto-tab"), gotoBtn.getAttribute("data-flow"),
+        gotoBtn.getAttribute("data-diagram"), gotoBtn.getAttribute("data-card"),
+        gotoBtn.getAttribute("data-query"));
+      if (searchBox) searchBox.classList.remove("open");
+      return;
+    }
+    var cardBtn = t.closest("[data-card]");
+    if (cardBtn) { showCard(cardBtn.getAttribute("data-card")); return; }
+    var g = t.closest(".diagram svg g");
+    if (g) {
+      var key = matchNode(g.textContent);
+      if (key) {
+        var box = g.closest(".diagram");
+        if (box) {
+          box.classList.add("flash");
+          setTimeout(function () { box.classList.remove("flash"); }, 1200);
+        }
+        showCard(key);
+      }
+    }
+    if (searchBox && searchBox.classList.contains("open")) {
+      if (!t.closest("#search-results") && t !== searchInput) {
+        searchBox.classList.remove("open");
+      }
+    }
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") {
+      hideCard();
+      if (searchBox) searchBox.classList.remove("open");
+    }
+  });
+
+  if (searchInput && searchBox) {
+    searchInput.addEventListener("input", function () {
+      var q = norm(searchInput.value);
+      if (q.length < 2) { searchBox.classList.remove("open"); searchBox.innerHTML = ""; return; }
+      var hits = [];
+      SEARCH_INDEX.forEach(function (entry) {
+        for (var i = 0; i < entry.a.length; i++) {
+          if (entry.a[i].indexOf(q) !== -1) { hits.push(entry); break; }
+        }
+      });
+      var html = "";
+      if (!hits.length) {
+        html = '<button type="button" disabled>No matches for this exact term</button>';
+      } else {
+        hits.slice(0, 25).forEach(function (entry) {
+          html += '<button type="button" data-goto-tab="' + entry.t + '"' +
+            (entry.f ? ' data-flow="' + entry.f + '"' : "") +
+            ' data-diagram="' + entry.d + '" data-card="' + entry.c + '" data-query="' + q + '">' +
+            "<strong>" + esc(entry.n) + "</strong> — " + esc(TAB_NAMES[entry.t] || entry.t) +
+            "<small>" + esc(entry.d) + " · " + esc(entry.h) + " · card: " + esc(entry.c) + "</small></button>";
+        });
+        if (hits.length > 25) {
+          html += '<button type="button" disabled>Showing 25 of ' + hits.length + ' matches — keep typing</button>';
+        }
+      }
+      searchBox.innerHTML = html;
+      searchBox.classList.add("open");
+    });
+    searchInput.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        var first = searchBox.querySelector("button[data-goto-tab]");
+        if (first && searchBox.classList.contains("open")) {
+          gotoRef(first.getAttribute("data-goto-tab"), first.getAttribute("data-flow"),
+            first.getAttribute("data-diagram"), first.getAttribute("data-card"),
+            first.getAttribute("data-query"));
+          searchBox.classList.remove("open");
+        }
+      }
+    });
+  }
 })();
 </script>
 </body>
