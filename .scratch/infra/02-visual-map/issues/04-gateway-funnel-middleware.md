@@ -6,8 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] Funnel diagram shows all gateway functions as arrows through one narrow gateway column between Django views and Go, with the invoice-read transient-key second call drawn as a loop-back
-- [ ] Middleware tab shows Bearer validation before Redis rate limiting before handler, with per-Organisation fixed-window counters, rate-limit headers, 429 plus Retry-After, and fail-open-on-Redis-down behavior
-- [ ] Wrong-Organisation access reads as not-found (never forbidden) wherever identity crosses the boundary
+- [x] Funnel diagram shows all gateway functions as arrows through one narrow gateway column between Django views and Go, with the invoice-read transient-key second call drawn as a loop-back
+- [x] Middleware tab shows Bearer validation before Redis rate limiting before handler, with per-Organisation fixed-window counters, rate-limit headers, 429 plus Retry-After, and fail-open-on-Redis-down behavior
+- [x] Wrong-Organisation access reads as not-found (never forbidden) wherever identity crosses the boundary
 
 **Owner note:** Skip all test/verification passes for this work — no test runs, no smoke pass, no typechecking. Eyeball the rendered page only.

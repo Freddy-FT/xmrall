@@ -269,17 +269,57 @@ flowchart LR
 
   <section role="tabpanel" id="panel-gateway" data-tab="gateway" aria-labelledby="tab-gateway" tabindex="0" hidden>
     <h2><span class="tab-index">3 / 11 ·</span> Gateway Funnel — <code>go_client</code></h2>
-    <div class="diagram"><pre class="mermaid" data-diagram="gateway">%% Placeholder (ticket 04 draws the real funnel + middleware chain)
+    <div class="diagram"><pre class="mermaid" data-diagram="gateway">%% Gateway funnel — single deep-module boundary (D4 + D8 + D13).
+%% LEFT: Django views and services (callers). MIDDLE: one narrow go_client column.
+%% RIGHT: Go internal trusted-net API plus public Bearer API.
+%% All public gateway functions funnel through go_client; invoice reads show the
+%% D13 transient-key loop-back (create_api_key then Bearer call).
+%% Canonical terms: Organisation (never Org), Wallet = tracking record,
+%% Payment (never transaction), Webhook = delivery row.
 flowchart LR
-  views["Django views"] --> go_client["go_client"]
-  go_client --> internal["POST /internal/v1/..."]
-  internal --> goengine["Go payment engine"]
+  subgraph callers["Django views plus services - callers"]
+    direction TB
+    c_signup["register_user_and_org<br/>sync_org_to_go"]
+    c_wallet["WalletList plus CreateView"]
+    c_apikey["ApiKey List plus Create plus Revoke"]
+    c_webhook["WebhookConfigView"]
+    c_invoice["InvoiceList plus DetailView"]
+    c_rpm["sync_org_rate_limit<br/>sync_plan_rate_limit"]
+  end
+  gw["core/go_client.py<br/>THE ONLY gateway D4<br/>5s timeout 2 tries GoServiceError"]
+  subgraph goside["Go payment engine"]
+    direction TB
+    go_internal["/internal/v1 trusted net no auth"]
+    go_public["/api/v1/invoices Bearer xmr_live_"]
+    loopnote["D13 transient key<br/>_pick_api_key_token hides 2-call cost"]
+  end
+  c_signup -->|"sync_organisation POST /internal/v1/organisation"| gw
+  gw -->|"POST /internal/v1/organisation upsert mirror"| go_internal
+  c_signup -->|"delete_organisation DELETE /internal/v1/organisation/id"| gw
+  gw -->|"DELETE /internal/v1/organisation/id idempotent"| go_internal
+  c_rpm -->|"set_rate_limit_rpm PUT /internal/v1/organisation/id/rate-limit"| gw
+  gw -->|"PUT rate-limit rpm or null D11"| go_internal
+  c_wallet -->|"create_wallet POST /internal/v1/wallet"| gw
+  c_wallet -->|"get_wallet list_wallets GET wallet id plus wallets orgID"| gw
+  gw -->|"POST /internal/v1/wallet plus GET wallet id with org_id"| go_internal
+  c_apikey -->|"create_api_key list_api_keys revoke_api_key apikey routes"| gw
+  gw -->|"POST /internal/v1/apikey plus GET apikeys orgID"| go_internal
+  c_webhook -->|"push_webhook_config get_webhook_config webhook routes"| gw
+  gw -->|"PUT GET /internal/v1/organisation/id/webhook D12"| go_internal
+  c_invoice -->|"list_invoices get_invoice GET /api/v1/invoices"| gw
+  gw -->|"D13 step 1 POST /internal/v1/apikey transient"| go_internal
+  go_internal -->|"transient xmr_live_ token once"| gw
+  gw -->|"D13 step 2 GET /api/v1/invoices Bearer"| go_public
+  gw -. "wrong-Organisation to not_found never 403 D8" .-> go_internal
+  go_public -. "wrong-Organisation key to 404 never 403 D8" .-> gw
   classDef django fill:#134e4a,stroke:#2dd4bf,color:#e6edf3
   classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
-  class views,go_client,internal django
-  class goengine go</pre></div>
+  classDef side fill:#242b33,stroke:#8b949e,color:#9aa7b2
+  class c_signup,c_wallet,c_apikey,c_webhook,c_invoice,c_rpm,gw django
+  class go_internal,go_public go
+  class loopnote side</pre></div>
     <div class="diagram-error" role="alert"></div>
-    <p class="placeholder-note">Placeholder diagram — real funnel arrives with ticket 04.</p>
+    <p class="placeholder-note">Funnel (<code>core/go_client.py</code>, D4): every Django view calls the single narrow gateway column — <code>sync_organisation</code> (<code>POST /internal/v1/organisation</code>), <code>delete_organisation</code> (<code>DELETE /internal/v1/organisation/{id}</code>), <code>set_rate_limit_rpm</code> (<code>PUT /internal/v1/organisation/{id}/rate-limit</code>, null clears per D11), <code>create_wallet</code> (<code>POST /internal/v1/wallet</code>), <code>get_wallet</code> / <code>list_wallets</code> (<code>GET /internal/v1/wallet/{id}</code> with <code>org_id</code> plus <code>GET /internal/v1/wallets/{orgID}</code>), <code>create_api_key</code> / <code>list_api_keys</code> / <code>revoke_api_key</code> (apikey routes), <code>push_webhook_config</code> / <code>get_webhook_config</code> (<code>PUT</code>/<code>GET /internal/v1/organisation/{id}/webhook</code> per D12), <code>list_invoices</code> / <code>get_invoice</code> (<code>GET /api/v1/invoices</code>). Invoice reads show the D13 loop-back: the gateway first mints a transient key via <code>POST /internal/v1/apikey</code> (<code>_pick_api_key_token</code>), then re-enters itself with the <code>Bearer xmr_live_</code> token for the public call — the two-call cost is hidden from views. Wrong-Organisation reads as not-found everywhere identity crosses the boundary (internal <code>get_wallet</code> to <code>not_found</code>, public invoice reads to 404 never 403, D8). Internal routes carry no auth middleware (trusted net). Clickable learning cards arrive with ticket 07.</p>
   </section>
 
   <section role="tabpanel" id="panel-money-flow" data-tab="money-flow" aria-labelledby="tab-money-flow" tabindex="0" hidden>
@@ -444,14 +484,28 @@ sequenceDiagram
 
   <section role="tabpanel" id="panel-middleware" data-tab="middleware" aria-labelledby="tab-middleware" tabindex="0" hidden>
     <h2><span class="tab-index">8 / 11 ·</span> Middleware Chain</h2>
-    <div class="diagram"><pre class="mermaid" data-diagram="middleware">%% Placeholder (ticket 04 draws the real stacked-bars chain)
+    <div class="diagram"><pre class="mermaid" data-diagram="middleware">%% Middleware chain — public API enforcement order (D8 + D10 + D11).
+%% Stacked bars top to bottom: Bearer validation BEFORE Redis rate limiting BEFORE handler.
+%% Canonical terms: Organisation (never Org), Payment (never transaction),
+%% Webhook = delivery row. IDs: org_UUID wallet_UUID invoice_UUID.
 flowchart TB
-  bearer["Bearer validation"] --> ratelimit["Redis rate limiting"]
-  ratelimit --> handler["handler"]
+  req["merchant request<br/>Authorization Bearer xmr_live_ plus Idempotency-Key"]
+  auth["1 Bearer validation RequireAPIKey auth.go<br/>sha256 token to GetAPIKeyWithOrgRPM join<br/>stash key plus Organisation plus rpm in ctx<br/>unknown or revoked to 401"]
+  rl["2 Redis rate limiting RateLimit ratelimit.go<br/>fixed 1-min window rl:org:min via Lua INCR plus EXPIRE<br/>per-Organisation counter shared across instances<br/>ceiling org rate_limit_rpm or RATE_LIMIT_RPM 60"]
+  hdl["3 invoice.Handler<br/>Organisation inferred FROM key<br/>wrong-Organisation to 404 never 403 D8"]
+  hdrs["every response carries<br/>X-RateLimit-Limit Remaining Reset<br/>over ceiling to 429 rate_limited plus Retry-After"]
+  open["Redis down to FAIL OPEN<br/>allow request never 500"]
+  req --> auth
+  auth --> rl
+  rl --> hdl
+  hdl --> hdrs
+  rl -.-> open
   classDef go fill:#431407,stroke:#fb923c,color:#e6edf3
-  class bearer,ratelimit,handler go</pre></div>
+  classDef side fill:#242b33,stroke:#8b949e,color:#9aa7b2
+  class req,auth,rl,hdl,hdrs go
+  class open side</pre></div>
     <div class="diagram-error" role="alert"></div>
-    <p class="placeholder-note">Placeholder diagram — real middleware chain arrives with ticket 04.</p>
+    <p class="placeholder-note">Middleware chain on <code>/api/v1/</code> (stacked bars in enforcement order): 1) Bearer validation (<code>RequireAPIKey</code> in <code>auth.go</code> — SHA-256 of <code>xmr_live_</code> looked up via the <code>GetAPIKeyWithOrgRPM</code> join, key plus Organisation plus rpm stashed in context, unknown or revoked to 401) BEFORE 2) Redis rate limiting (<code>RateLimit</code> in <code>ratelimit.go</code> — fixed one-minute window <code>rl:org:min</code> via atomic Lua INCR plus EXPIRE, per-Organisation counter shared across instances, ceiling from the org <code>rate_limit_rpm</code> mirror column or the global <code>RATE_LIMIT_RPM</code> default 60 per D10/D11) BEFORE 3) <code>invoice.Handler</code>. Every response carries <code>X-RateLimit-Limit</code>, <code>X-RateLimit-Remaining</code>, <code>X-RateLimit-Reset</code>; over-ceiling returns 429 <code>rate_limited</code> plus <code>Retry-After</code>. Redis down fails open (request allowed, never 500). Organisation identity comes FROM the key, so wrong-Organisation access reads as 404 not-found, never 403, per D8. Clickable learning cards arrive with ticket 07.</p>
   </section>
 
   <section role="tabpanel" id="panel-webhook-life" data-tab="webhook-life" aria-labelledby="tab-webhook" tabindex="0" hidden>
