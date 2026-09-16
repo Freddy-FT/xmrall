@@ -99,7 +99,7 @@
     border: 1px solid var(--line); border-radius: 8px;
     padding: 1rem; min-height: 12rem; overflow-x: auto;
   }
-  .diagram svg { max-width: 100%; height: auto; }
+  .diagram svg { width: 100%; max-width: none; height: auto; }
   .diagram-error {
     color: var(--gap); border: 1px solid var(--gap);
     border-radius: 6px; padding: 0.75rem; display: none;
@@ -213,6 +213,9 @@
 <div class="toolbar">
   <button id="prev-btn" type="button">&larr; Prev</button>
   <button id="next-btn" type="button">Next &rarr;</button>
+  <button id="zoom-out" type="button" aria-label="Zoom diagrams out">A&minus;</button>
+  <button id="zoom-label" type="button" aria-label="Reset diagram zoom to 100 percent">100%</button>
+  <button id="zoom-in" type="button" aria-label="Zoom diagrams in">A+</button>
   <span id="position-label" aria-live="polite"></span>
   <!-- Ticket 08 search index wired; queries match exact terms, paths, IDs. -->
   <input id="global-search" type="search" placeholder="Search terms, paths, IDs (e.g. org_<uuid>, POST /api/v1/invoices, D8)" aria-label="Global search">
@@ -1098,6 +1101,37 @@ flowchart LR
     activate(ORDER[Math.min(ORDER.length - 1, idx + 1)], false);
   });
 
+  // Diagram zoom (A-/A+ in the toolbar, % resets). Applies to current and
+  // lazily-rendered SVGs; vector scaling stays crisp at any level.
+  var zoom = 1;
+  var zoomLabel = document.getElementById("zoom-label");
+  try {
+    var savedZoom = parseFloat(window.localStorage.getItem("xmrall-explorer-zoom"));
+    if (savedZoom >= 0.5 && savedZoom <= 3) zoom = savedZoom;
+  } catch (e) { /* file:// storage may be unavailable — in-memory zoom still works */ }
+  function paintZoom() {
+    Array.prototype.forEach.call(document.querySelectorAll(".diagram svg"), function (svg) {
+      svg.style.width = Math.round(zoom * 100) + "%";
+      svg.style.maxWidth = "none";
+      svg.style.height = "auto";
+    });
+    if (zoomLabel) zoomLabel.textContent = Math.round(zoom * 100) + "%";
+    try { window.localStorage.setItem("xmrall-explorer-zoom", String(zoom)); } catch (e) {}
+  }
+  function setZoom(next) {
+    zoom = Math.min(3, Math.max(0.5, Math.round(next * 4) / 4));
+    paintZoom();
+  }
+  document.getElementById("zoom-in").addEventListener("click", function () { setZoom(zoom + 0.25); });
+  document.getElementById("zoom-out").addEventListener("click", function () { setZoom(zoom - 0.25); });
+  if (zoomLabel) zoomLabel.addEventListener("click", function () { setZoom(1); });
+  // Lazily-rendered diagrams arrive after tab/flow switches — catch them as they land.
+  if (typeof MutationObserver !== "undefined" && document.querySelector("main")) {
+    new MutationObserver(function () { paintZoom(); }).observe(
+      document.querySelector("main"), { childList: true, subtree: true });
+  }
+  paintZoom();
+
   // Ticket 05: per-flow sub-navigation inside the flows tab.
   var flowBtns = Array.prototype.slice.call(
     document.querySelectorAll('#panel-flows .subnav button[data-flow]'));
@@ -1136,8 +1170,11 @@ flowchart LR
       tertiaryColor: "#242b33",
       tertiaryBorderColor: "#8b949e",
       lineColor: "#9aa7b2",
-      textColor: "#e6edf3"
-    }
+      textColor: "#e6edf3",
+      fontSize: "16px"
+    },
+    flowchart: { nodeSpacing: 60, rankSpacing: 70 },
+    sequence: { actorMargin: 70, messageMargin: 45 }
   });
 
   var start = window.location.hash.replace(/^#\//, "");
