@@ -4,7 +4,7 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 
 ## Conventions
 
-- Features are grouped by service: `.scratch/backend-go/` and `.scratch/frontend-django/`
+- Features are grouped by service: `.scratch/backend-go/`, `.scratch/frontend-django/`, and `.scratch/infra/`
 - Each feature gets a numbered folder: `.scratch/<service>/<NN>-<feature-slug>/` — new features get the next number in that service's sequence. The number prefix is required even when creating a `spec.md` before tickets exist (e.g. `.scratch/frontend-django/07-dashboard-shell/spec.md`).
 - **`spec.md`** — the spec for that feature. Input to `/to-tickets`. Do NOT implement from this file.
 - **`issues/<NN>-<slug>.md`** — one ticket per file, numbered from `01`. Input to `/implement`. Each file has `Status: open|resolved` and acceptance criteria checkboxes.
@@ -23,6 +23,14 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 This repo uses a **local markdown tracker** — create the file under `.scratch/<service>/<NN>-<feature>/` following the conventions above.
 
 Do NOT use `gh`, do NOT try GitHub Issues. Do NOT silently fall back to any other format if something goes wrong — stop and report the problem.
+
+## Archive
+
+Superseded flat-layout ticket trees live read-only under
+`.scratch/_archive/` (`backend-go-v1/`, `frontend-django-v1/`). They are
+kept for history only — never add new tickets there, and `/implement`
+must not read from them. The active tracker is the per-feature layout
+described above.
 
 ## When a skill says "fetch the relevant ticket"
 
