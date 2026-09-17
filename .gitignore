@@ -1,0 +1,36 @@
+# agent scratch
+.crush/
+.agents/
+
+# secrets — keep .env.example
+.env
+
+# python / django strays (frontend nested already covers its own)
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage*
+htmlcov/
+.venv/
+venv/
+*.sqlite3
+*.db
+
+# node / go outputs
+node_modules/
+dist/
+*.exe
+*.out
+/backend-go_v1/backend-go_v1
+
+# os / ide
+.DS_Store
+*~
+.idea/
+.vscode/*
+
+# personal scratch currently untracked
+temp-stuff/
+lol.md
+xmrall-full-system-map.md
