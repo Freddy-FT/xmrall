@@ -1,0 +1,24 @@
+<!-- prettier-ignore -->
+{% extends "base.html" %} {% block title %}Home{% endblock %}
+{% block content %}
+
+{% include "partials/navbar.html" %}
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-inner">
+    <h1 class="hero-headline">Know the moment a customer pays.</h1>
+    <p class="hero-sub">
+      XmrAll watches your Monero wallet and notifies your store the instant
+      money arrives. No missed payments, no manual checking.
+    </p>
+    <div class="hero-actions">
+      <a href="{% url 'register' %}" class="btn-cta">Start for free</a>
+      <a class="btn-link" href="{% url 'docs' %}">Read the docs</a>
+    </div>
+  </div>
+</section>
+
+{% include "partials/footer.html" %}
+
+{% endblock %}

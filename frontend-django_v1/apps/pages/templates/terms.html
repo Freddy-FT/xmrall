@@ -1,0 +1,54 @@
+<!-- prettier-ignore -->
+{% extends "base.html" %} {% block title %}Terms of Service — XmrAll{% endblock %}
+{% block content %}
+
+{% include "partials/navbar.html" %}
+
+<div class="page-header">
+  <div class="page-header__content">
+    <h1 class="page-header__title">Terms of Service</h1>
+  </div>
+</div>
+
+<div class="legal-page__inner">
+  <p class="legal-page__meta">Last updated: July 2026</p>
+
+  <div class="legal-page__section">
+    <h2 class="legal-page__section-heading">Acceptance</h2>
+    <p class="legal-page__text">By creating an account you agree to these terms. If you do not agree, do not use XmrAll.</p>
+  </div>
+
+  <div class="legal-page__section">
+    <h2 class="legal-page__section-heading">Service description</h2>
+    <p class="legal-page__text">XmrAll is a payment notification service. We monitor Monero addresses using view keys you provide and deliver webhook events to your configured endpoints. We are not a wallet, exchange, or custodian. We never hold or transmit funds.</p>
+  </div>
+
+  <div class="legal-page__section">
+    <h2 class="legal-page__section-heading">Your responsibilities</h2>
+    <ul class="legal-page__list">
+      <li>Keep your API keys and webhook secrets secure</li>
+      <li>Only submit view keys for wallets you own or are authorised to monitor</li>
+      <li>Comply with applicable laws in your jurisdiction</li>
+      <li>Not use XmrAll to facilitate illegal activity</li>
+    </ul>
+  </div>
+
+  <div class="legal-page__section">
+    <h2 class="legal-page__section-heading">Availability</h2>
+    <p class="legal-page__text">We aim for high availability but do not guarantee uninterrupted service. Scheduled maintenance will be announced via the status page.</p>
+  </div>
+
+  <div class="legal-page__section">
+    <h2 class="legal-page__section-heading">Termination</h2>
+    <p class="legal-page__text">You may delete your account at any time. We may suspend accounts that violate these terms.</p>
+  </div>
+
+  <div class="legal-page__section">
+    <h2 class="legal-page__section-heading">Contact</h2>
+    <p class="legal-page__text">Legal questions: <a href="{% url 'contact' %}" class="btn-link btn-link--inline">legal@xmrall.com</a></p>
+  </div>
+</div>
+
+{% include "partials/footer.html" %}
+
+{% endblock %}

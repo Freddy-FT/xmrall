@@ -1,0 +1,16 @@
+<!-- prettier-ignore -->
+{% load static %}
+
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{% block title %}XmrAll{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'main.css' %}" />
+  </head>
+
+  <body class="public-body">
+    <main>{% block content %} {% endblock %}</main>
+  </body>
+</html>

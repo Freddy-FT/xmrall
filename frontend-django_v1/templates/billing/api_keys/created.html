@@ -1,0 +1,31 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}API Key Created — XmrAll{% endblock %}
+
+{% block content %}
+<div class="dashboard-page">
+  <div class="dashboard-page__header">
+    <h1 class="dashboard-page__title">API Key Created</h1>
+    <a href="{% url 'api_key_list' %}" class="btn-link">Back to API keys</a>
+  </div>
+
+  <div class="alert alert--warning">
+    <strong>Copy this key now — it will not be shown again.</strong>
+    Once you leave this page, the full token is gone. Store it somewhere secure.
+  </div>
+
+  <div class="form-field">
+    <label class="form-field__label">Your new API key</label>
+    <input
+      type="text"
+      class="form-input form-input--mono"
+      value="{{ token }}"
+      readonly
+      onclick="this.select()"
+      autocomplete="off"
+    >
+  </div>
+
+  <a href="{% url 'api_key_list' %}" class="btn-primary">Done — I've copied the key</a>
+</div>
+{% endblock %}

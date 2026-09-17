@@ -1,0 +1,43 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Webhook Saved — XmrAll{% endblock %}
+
+{% block content %}
+<div class="dashboard-page">
+  <div class="dashboard-page__header">
+    <h1 class="dashboard-page__title">Webhook Saved</h1>
+    <a href="{% url 'webhook_config' %}" class="btn-link">Back to webhook settings</a>
+  </div>
+
+  <div class="alert alert--warning">
+    <strong>Copy this signing secret now — it will not be shown again.</strong>
+    Once you leave this page the full secret is gone. Update your receiver before continuing.
+  </div>
+
+  <div class="form-field">
+    <label class="form-field__label">Endpoint URL</label>
+    <input
+      type="text"
+      class="form-input form-input--mono"
+      value="{{ webhook_url }}"
+      readonly
+      onclick="this.select()"
+      autocomplete="off"
+    >
+  </div>
+
+  <div class="form-field">
+    <label class="form-field__label">Signing secret</label>
+    <input
+      type="text"
+      class="form-input form-input--mono"
+      value="{{ new_secret }}"
+      readonly
+      onclick="this.select()"
+      autocomplete="off"
+    >
+  </div>
+
+  <a href="{% url 'webhook_config' %}" class="btn-primary">Done — I've copied the secret</a>
+</div>
+{% endblock %}

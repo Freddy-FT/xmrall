@@ -1,0 +1,72 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Settings — XmrAll{% endblock %}
+
+{% block content %}
+<div class="dashboard-page">
+  <div class="dashboard-page__header">
+    <h1 class="dashboard-page__title">Settings</h1>
+  </div>
+
+  {% if messages %}
+    {% for message in messages %}
+      <div class="alert alert--{% if message.tags == 'error' %}error{% elif message.tags == 'warning' %}warning{% else %}success{% endif %}">
+        {{ message }}
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  <!-- Organisation section -->
+  <section class="dashboard-section">
+    <h2 class="dashboard-section__subtitle">Organisation</h2>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="org" />
+      {% for field in org_form %}
+        <div class="form-field">
+          <label class="form-field__label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}
+            <ul class="form-field__errors">
+              {% for error in field.errors %}<li>{{ error }}</li>{% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+      {% endfor %}
+      {% if org_form.non_field_errors %}
+        <div class="alert alert--error">
+          {% for error in org_form.non_field_errors %}{{ error }}{% endfor %}
+        </div>
+      {% endif %}
+      <button type="submit" class="btn-primary">Save organisation</button>
+    </form>
+  </section>
+
+  <!-- Profile section -->
+  <section class="dashboard-section">
+    <h2 class="dashboard-section__subtitle">Profile</h2>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="profile" />
+      {% for field in profile_form %}
+        <div class="form-field">
+          <label class="form-field__label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}
+            <ul class="form-field__errors">
+              {% for error in field.errors %}<li>{{ error }}</li>{% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+      {% endfor %}
+      {% if profile_form.non_field_errors %}
+        <div class="alert alert--error">
+          {% for error in profile_form.non_field_errors %}{{ error }}{% endfor %}
+        </div>
+      {% endif %}
+      <p class="text-muted-foreground">Changing your email address will send a confirmation link to the new address. Your current email stays active until you click the link.</p>
+      <button type="submit" class="btn-primary">Save profile</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

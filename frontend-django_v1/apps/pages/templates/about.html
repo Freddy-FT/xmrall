@@ -1,0 +1,32 @@
+<!-- prettier-ignore -->
+{% extends "base.html" %} {% block title %}About — XmrAll{% endblock %}
+{% block content %}
+
+{% include "partials/navbar.html" %}
+
+<div class="page-header">
+  <div class="page-header__content">
+    <h1 class="page-header__title">Monero payment notifications, without custody.</h1>
+    <p class="page-header__subtitle">
+      View keys in, webhook events out. Spend keys never leave your hands.
+    </p>
+  </div>
+</div>
+
+<section class="content-section">
+  <div class="content-section__inner">
+    <p class="content-section__body">
+      XmrAll watches Monero addresses using the view key you provide and fires HMAC-signed webhooks to your endpoint the moment a payment lands on-chain. You generate your own wallet externally — we never see a spend key.
+    </p>
+    <p class="content-section__body">
+      The system runs as two independent services: a Django dashboard for merchant and org management, and a Go payment engine that integrates directly with <code>monero-lws</code> and <code>monerod</code>. No shared database, no tight coupling.
+    </p>
+    <p class="content-section__body">
+      Small team, building in the open. Reach out to talk infrastructure or contribute.
+    </p>
+  </div>
+</section>
+
+{% include "partials/footer.html" %}
+
+{% endblock %}

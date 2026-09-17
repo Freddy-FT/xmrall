@@ -1,0 +1,45 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Add Wallet — XmrAll{% endblock %}
+
+{% block content %}
+<div class="dashboard-page">
+  <div class="dashboard-page__header">
+    <h1 class="dashboard-page__title">Add Wallet</h1>
+    <a href="{% url 'wallet_list' %}" class="btn-link">Back to wallets</a>
+  </div>
+
+  <form method="post" class="wallet-form" novalidate>
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+    <div class="alert alert--error">
+      {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="form-field">
+      <label class="form-field__label" for="{{ form.address.id_for_label }}">
+        {{ form.address.label }}
+      </label>
+      {{ form.address }}
+      {% if form.address.errors %}
+      <p class="form-field__error">{{ form.address.errors.0 }}</p>
+      {% endif %}
+    </div>
+
+    <div class="form-field">
+      <label class="form-field__label" for="{{ form.view_key.id_for_label }}">
+        {{ form.view_key.label }}
+      </label>
+      {{ form.view_key }}
+      <p class="form-field__hint">Entered once and never shown again.</p>
+      {% if form.view_key.errors %}
+      <p class="form-field__error">{{ form.view_key.errors.0 }}</p>
+      {% endif %}
+    </div>
+
+    <button type="submit" class="btn-primary">Register wallet</button>
+  </form>
+</div>
+{% endblock %}

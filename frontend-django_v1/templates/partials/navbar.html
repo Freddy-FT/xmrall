@@ -1,0 +1,31 @@
+<nav class="navbar">
+  <a href="{% url 'index_page' %}" class="navbar__logo"><span class="glyph">ɱ</span>XmrAll</a>
+  <div class="navbar__links">
+
+    <div class="navbar__dropdown">
+      <span class="navbar__link">Features <span class="navbar__chevron">⌄</span></span>
+      <div class="navbar__dropdown-menu">
+        <a href="{% url 'index_page' %}" class="navbar__dropdown-item">Payment Notifications</a>
+        <a href="{% url 'webhook_events' %}" class="navbar__dropdown-item">Webhook Delivery</a>
+        <a href="{% url 'docs' %}" class="navbar__dropdown-item">Invoice Lifecycle</a>
+      </div>
+    </div>
+
+    <div class="navbar__dropdown">
+      <span class="navbar__link">Developers <span class="navbar__chevron">⌄</span></span>
+      <div class="navbar__dropdown-menu">
+        <a href="{% url 'docs' %}" class="navbar__dropdown-item">Documentation</a>
+        <a href="{% url 'api_reference' %}" class="navbar__dropdown-item">API Reference</a>
+        <a href="{% url 'webhook_events' %}" class="navbar__dropdown-item">Webhook Events</a>
+      </div>
+    </div>
+
+    <a href="{% url 'pricing' %}" class="navbar__link">Pricing</a>
+  </div>
+  {% if request.user.is_authenticated %}
+    <a href="{% url 'dashboard_home' %}" class="navbar__link">Dashboard</a>
+  {% else %}
+    <a href="{% url 'login' %}" class="navbar__link">Log in</a>
+    <a href="{% url 'register' %}" class="navbar__cta">Get started</a>
+  {% endif %}
+</nav>

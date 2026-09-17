@@ -1,0 +1,64 @@
+{% extends "dashboard_base.html" %}
+{% load billing_filters %}
+
+{% block title %}Invoice {{ invoice.id }} — XmrAll{% endblock %}
+
+{% block content %}
+<div class="dashboard-page">
+  <div class="dashboard-page__header">
+    <h1 class="dashboard-page__title">Invoice detail</h1>
+    <a href="{% url 'invoice_list' %}" class="btn-sm">← Back to invoices</a>
+  </div>
+
+  {% if error %}
+  <div class="alert alert--error">{{ error }}</div>
+  {% endif %}
+
+  {% if invoice %}
+  <dl class="invoice-detail">
+    <div>
+      <dt class="invoice-detail__label">ID</dt>
+      <dd class="data-table__td--mono">{{ invoice.id }}</dd>
+    </div>
+    <div>
+      <dt class="invoice-detail__label">Status</dt>
+      <dd>
+        {% if invoice.status == "paid" %}
+          <span class="badge badge--success">paid</span>
+        {% elif invoice.status == "pending" %}
+          <span class="badge badge--neutral">pending</span>
+        {% elif invoice.status == "underpaid" %}
+          <span class="badge badge--warning">underpaid</span>
+        {% elif invoice.status == "overpaid" %}
+          <span class="badge badge--info">overpaid</span>
+        {% elif invoice.status == "expired" %}
+          <span class="badge badge--muted">expired</span>
+        {% else %}
+          <span class="badge badge--neutral">{{ invoice.status }}</span>
+        {% endif %}
+      </dd>
+    </div>
+    <div>
+      <dt class="invoice-detail__label">Amount</dt>
+      <dd class="data-table__td--mono">{{ invoice.amount_pico|pico_to_xmr }} XMR</dd>
+    </div>
+    {% if invoice.memo %}
+    <div>
+      <dt class="invoice-detail__label">Memo</dt>
+      <dd>{{ invoice.memo }}</dd>
+    </div>
+    {% endif %}
+    {% if invoice.wallet_id %}
+    <div>
+      <dt class="invoice-detail__label">Wallet</dt>
+      <dd class="data-table__td--mono">{{ invoice.wallet_id }}</dd>
+    </div>
+    {% endif %}
+    <div>
+      <dt class="invoice-detail__label">Created</dt>
+      <dd>{{ invoice.created_at|date:"N j, Y" }}</dd>
+    </div>
+  </dl>
+  {% endif %}
+</div>
+{% endblock %}

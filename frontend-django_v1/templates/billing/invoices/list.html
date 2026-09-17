@@ -1,0 +1,66 @@
+{% extends "dashboard_base.html" %}
+{% load billing_filters %}
+
+{% block title %}Invoices — XmrAll{% endblock %}
+
+{% block content %}
+<div class="dashboard-page">
+  <div class="dashboard-page__header">
+    <h1 class="dashboard-page__title">Invoices</h1>
+  </div>
+
+  {% if error %}
+  <div class="alert alert--error">{{ error }}</div>
+  {% endif %}
+
+  {% if invoices %}
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th class="data-table__th">ID</th>
+        <th class="data-table__th">Amount (XMR)</th>
+        <th class="data-table__th">Status</th>
+        <th class="data-table__th">Created</th>
+        <th class="data-table__th"></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for invoice in invoices %}
+      <tr class="data-table__row">
+        <td class="data-table__td data-table__td--mono">{{ invoice.id }}</td>
+        <td class="data-table__td data-table__td--mono">{{ invoice.amount_pico|pico_to_xmr }} XMR</td>
+        <td class="data-table__td">
+          {% if invoice.status == "paid" %}
+            <span class="badge badge--success">paid</span>
+          {% elif invoice.status == "pending" %}
+            <span class="badge badge--neutral">pending</span>
+          {% elif invoice.status == "underpaid" %}
+            <span class="badge badge--warning">underpaid</span>
+          {% elif invoice.status == "overpaid" %}
+            <span class="badge badge--info">overpaid</span>
+          {% elif invoice.status == "expired" %}
+            <span class="badge badge--muted">expired</span>
+          {% else %}
+            <span class="badge badge--neutral">{{ invoice.status }}</span>
+          {% endif %}
+        </td>
+        <td class="data-table__td">{{ invoice.created_at|date:"N j, Y" }}</td>
+        <td class="data-table__td">
+          <a href="{% url 'invoice_detail' invoice.id %}" class="btn-sm">View</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if next_cursor %}
+  <div class="mt-6">
+    <a href="?cursor={{ next_cursor }}" class="btn-sm">Next page</a>
+  </div>
+  {% endif %}
+
+  {% else %}
+  <p class="text-muted-foreground">No invoices yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "dashboard_base.html" %}
+
+{% block title %}Wallets — XmrAll{% endblock %}
+
+{% block content %}
+<div class="dashboard-page">
+  <div class="dashboard-page__header">
+    <h1 class="dashboard-page__title">Wallets</h1>
+    <a href="{% url 'wallet_create' %}" class="btn-primary">Add wallet</a>
+  </div>
+
+  {% if error %}
+  <div class="alert alert--error">{{ error }}</div>
+  {% endif %}
+
+  {% if wallets %}
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th class="data-table__th">ID</th>
+        <th class="data-table__th">Address</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for wallet in wallets %}
+      <tr class="data-table__row">
+        <td class="data-table__td data-table__td--mono">{{ wallet.id }}</td>
+        <td class="data-table__td data-table__td--mono">{{ wallet.address }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="text-muted-foreground">No wallets yet. <a href="{% url 'wallet_create' %}" class="link">Add your first wallet.</a></p>
+  {% endif %}
+</div>
+{% endblock %}

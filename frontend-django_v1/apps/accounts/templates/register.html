@@ -1,0 +1,78 @@
+<!-- prettier-ignore -->
+{% extends "base.html" %} {% block title %} Registration {% endblock %}
+{% block content %}
+<main class="auth-page">
+  <form class="auth-form" method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+
+    <div class="auth-form__header">
+      <h1 class="auth-form__heading">Register</h1>
+    </div>
+
+    {% if messages %}
+    <div class="auth-form__alert">
+      {% for message in messages %} {{ message }} {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="auth-form__fields">
+      <label class="auth-form__field">
+        <span class="auth-form__label">First name</span>
+        <input
+          type="text"
+          class="auth-form__input"
+          placeholder="Enter First name"
+          name="first_name"
+          required
+        />
+      </label>
+      <label class="auth-form__field">
+        <span class="auth-form__label">Last name</span>
+        <input
+          type="text"
+          name="last_name"
+          class="auth-form__input"
+          placeholder="Enter Last name"
+          required
+        />
+      </label>
+      <label class="auth-form__field">
+        <span class="auth-form__label">Email</span>
+        <input
+          type="text"
+          class="auth-form__input"
+          name="email"
+          placeholder="Enter email"
+          required
+        />
+      </label>
+      <label class="auth-form__field">
+        <span class="auth-form__label">Organisation</span>
+        <input
+          type="text"
+          class="auth-form__input"
+          name="organisation_name"
+          placeholder="Enter Organisation"
+          required
+        />
+      </label>
+      <label class="auth-form__field">
+        <span class="auth-form__label">Password</span>
+        <input
+          type="password"
+          class="auth-form__input"
+          name="password"
+          placeholder="Password"
+          required
+        />
+      </label>
+      <button type="submit" class="auth-form__submit">Submit</button>
+    </div>
+
+    <p class="auth-form__footer">
+      Already have an account?
+      <a class="auth-form__footer-link" href="/login/">Login</a>
+    </p>
+  </form>
+</main>
+{% endblock %}

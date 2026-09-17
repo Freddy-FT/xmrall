@@ -1,0 +1,44 @@
+<footer class="footer">
+  <div class="footer__body">
+
+    <div class="footer__brand">
+      <a href="{% url 'index_page' %}" class="footer__logo"><span class="glyph">ɱ</span>XmrAll</a>
+      <p class="footer__tagline">Non-custodial Monero payment notifications.</p>
+    </div>
+
+    <div class="footer__col">
+      <span class="footer__col-heading">Product</span>
+      <a href="{% url 'index_page' %}" class="footer__link">Features</a>
+      <a href="{% url 'pricing' %}" class="footer__link">Pricing</a>
+      <a href="{% url 'changelog' %}" class="footer__link">Changelog</a>
+      <a href="{% url 'roadmap' %}" class="footer__link">Roadmap</a>
+    </div>
+
+    <div class="footer__col">
+      <span class="footer__col-heading">Developers</span>
+      <a href="{% url 'docs' %}" class="footer__link">Documentation</a>
+      <a href="{% url 'api_reference' %}" class="footer__link">API Reference</a>
+      <a href="{% url 'webhook_events' %}" class="footer__link">Webhook Events</a>
+      <a href="{% url 'status' %}" class="footer__link">Status</a>
+    </div>
+
+    <div class="footer__col">
+      <span class="footer__col-heading">Company</span>
+      <a href="{% url 'about' %}" class="footer__link">About</a>
+      <a href="{% url 'blog' %}" class="footer__link">Blog</a>
+      <a href="{% url 'support' %}" class="footer__link">Support</a>
+      <a href="{% url 'contact' %}" class="footer__link">Contact</a>
+    </div>
+
+  </div>
+
+  <div class="footer__bottom">
+    <div class="footer__bottom-inner">
+      <span>© 2026 XmrAll. All rights reserved.</span>
+      <div class="footer__legal-links">
+        <a href="{% url 'privacy' %}" class="footer__link">Privacy Policy</a>
+        <a href="{% url 'terms' %}" class="footer__link">Terms of Service</a>
+      </div>
+    </div>
+  </div>
+</footer>

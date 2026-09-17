@@ -1,0 +1,50 @@
+<!-- prettier-ignore -->
+{% extends "base.html" %} {% block title %}Privacy Policy — XmrAll{% endblock %}
+{% block content %}
+
+{% include "partials/navbar.html" %}
+
+<div class="page-header">
+  <div class="page-header__content">
+    <h1 class="page-header__title">Privacy Policy</h1>
+  </div>
+</div>
+
+<div class="legal-page__inner">
+  <p class="legal-page__meta">Last updated: July 2026</p>
+
+  <div class="legal-page__section">
+    <h2 class="legal-page__section-heading">What we collect</h2>
+    <p class="legal-page__text">We collect information you provide directly: your email address at registration, billing details processed via our payment provider, and the Monero view keys and wallet addresses you submit to the platform.</p>
+    <p class="legal-page__text">We do not collect, store, or transmit Monero spend keys under any circumstances.</p>
+  </div>
+
+  <div class="legal-page__section">
+    <h2 class="legal-page__section-heading">How we use it</h2>
+    <ul class="legal-page__list">
+      <li>To operate the payment notification service</li>
+      <li>To send webhook events to your configured endpoints</li>
+      <li>To provide account and billing management</li>
+      <li>To respond to support requests</li>
+    </ul>
+  </div>
+
+  <div class="legal-page__section">
+    <h2 class="legal-page__section-heading">Data retention</h2>
+    <p class="legal-page__text">Payment event history is retained according to your plan tier. Account data is retained for 30 days after account deletion, then permanently purged.</p>
+  </div>
+
+  <div class="legal-page__section">
+    <h2 class="legal-page__section-heading">Third parties</h2>
+    <p class="legal-page__text">We use a payment processor for billing and a cloud provider for infrastructure. We do not sell your data to third parties or use it for advertising.</p>
+  </div>
+
+  <div class="legal-page__section">
+    <h2 class="legal-page__section-heading">Contact</h2>
+    <p class="legal-page__text">Privacy questions: <a href="{% url 'contact' %}" class="btn-link btn-link--inline">privacy@xmrall.com</a></p>
+  </div>
+</div>
+
+{% include "partials/footer.html" %}
+
+{% endblock %}

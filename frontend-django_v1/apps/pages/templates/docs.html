@@ -1,0 +1,16 @@
+<!-- prettier-ignore -->
+{% extends "base.html" %} {% block title %}Documentation — XmrAll{% endblock %}
+{% block content %}
+
+{% include "partials/navbar.html" %}
+
+<div class="coming-soon">
+  <div class="coming-soon__inner">
+    <h1 class="coming-soon__title">Docs not live yet.</h1>
+    <a href="{% url 'api_reference' %}" class="btn-primary cta-spaced">API Reference</a>
+  </div>
+</div>
+
+{% include "partials/footer.html" %}
+
+{% endblock %}

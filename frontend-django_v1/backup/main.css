@@ -1,0 +1,385 @@
+@import "tailwindcss";
+
+@theme {
+  /* Color scheme */
+  --color-lightningcss-light: initial;
+  --color-lightningcss-dark: ;
+
+  /* Neutral */
+  --color-background: #ffffff;
+  --color-foreground: #18181b;
+  --color-muted: #f4f4f5;
+  --color-muted-foreground: #71717a;
+  --color-border: #e4e4e7;
+  --color-ring: #6b7a9a;
+
+  /* Card */
+  --color-card: #ffffff;
+  --color-card-foreground: #18181b;
+
+  /* Primary */
+  --color-primary: #1e2433;
+  --color-primary-hover: #2d3a4f;
+  --color-primary-foreground: #ffffff;
+
+  /* Secondary */
+  --color-secondary: #1f6f68;
+  --color-secondary-hover: #185650;
+  --color-secondary-foreground: #ffffff;
+
+  /* Fonts */
+  --font-geist: "GeistVF", sans-serif;
+}
+
+/* Fonts */
+@font-face {
+    font-family: 'GeistVF';
+    src: url('/static/Geist/Geist-VariableFont_wght.ttf') format('truetype-variations');
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+}
+
+/* Base */
+body {
+  @apply bg-white font-geist
+}
+
+/* Auth */
+.auth-page {
+  @apply min-h-screen flex items-center justify-center p-4 bg-transparent;
+}
+.auth-form {
+  @apply p-5 bg-card border border-border text-card-foreground rounded-md overflow-hidden max-w-md w-full transition-all
+}
+.auth-form__header {
+  @apply flex flex-col gap-1.5 p-5
+}
+.auth-form__heading {
+  @apply font-semibold text-3xl
+}
+.auth-form__fields {
+  @apply grid gap-4;
+}
+.auth-form__field {
+  @apply grid gap-2 text-sm;
+}
+.auth-form__label {
+  @apply font-medium
+}
+.auth-form__input {
+  @apply h-10 rounded-md border border-border bg-background px-3 outline-none focus:ring-2 focus:ring-ring
+}
+.auth-form__alert {
+  @apply bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4
+}
+.auth-form__submit {
+  @apply w-full inline-flex shrink-0
+  items-center justify-center gap-3 rounded-md 
+  text-sm font-medium transition-colors focus-visible:outline-none 
+  focus-visible:ring-2 focus-visible:ring-ring
+  disabled:pointer-events-none 
+  disabled:opacity-50 
+  [&_svg]:size-4 h-10 px-4 
+  bg-primary text-primary-foreground hover:bg-primary-hover
+}
+.auth-form__footer {
+  @apply mt-5 text-muted-foreground text-sm 
+}
+.auth-form__footer-link {
+  @apply font-medium text-foreground
+}
+
+/* ---------- NAVBAR ---------- */
+.navbar {
+  @apply w-full flex items-center justify-between px-6 md:px-10 py-4 border-b border-border relative;
+}
+.navbar__logo {
+  @apply text-2xl font-bold text-foreground;
+}
+.navbar__links {
+  @apply hidden md:flex items-center gap-8 text-[15px] text-muted-foreground;
+}
+.navbar__link {
+  @apply flex items-center gap-1 cursor-pointer hover:text-foreground transition-colors;
+}
+.navbar__chevron {
+  @apply text-xs;
+}
+.navbar__cta {
+  @apply bg-foreground hover:bg-foreground/80 text-primary-foreground text-sm font-medium px-4 py-2.5 rounded-md flex items-center gap-1.5 transition-colors;
+}
+
+/* Dropdown (CSS-only, focus-within) */
+.navbar__dropdown {
+  @apply relative;
+}
+.navbar__dropdown-menu {
+  @apply absolute top-full left-1/2 -translate-x-1/2 min-w-[160px]
+    bg-card border border-border rounded-md
+    py-1.5 flex flex-col
+    opacity-0 pointer-events-none translate-y-1
+    transition-all duration-150 ease-out
+    z-50;
+  padding-top: 0.75rem;
+  margin-top: 0;
+  top: calc(100% + 0px);
+}
+.navbar__dropdown-menu::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: 0;
+  right: 0;
+  height: 8px;
+}
+.navbar__dropdown:hover .navbar__dropdown-menu,
+.navbar__dropdown:focus-within .navbar__dropdown-menu {
+  @apply opacity-100 pointer-events-auto translate-y-0;
+}
+.navbar__dropdown-item {
+  @apply px-4 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors;
+}
+
+/* ---------- FOOTER ---------- */
+.footer {
+  @apply w-full border-t border-border bg-background;
+}
+.footer__body {
+  @apply max-w-7xl mx-auto px-6 md:px-10 py-14 grid grid-cols-2 md:grid-cols-4 gap-10;
+}
+.footer__brand {
+  @apply col-span-2 md:col-span-1 flex flex-col gap-3;
+}
+.footer__logo {
+  @apply text-xl font-bold text-foreground;
+}
+.footer__tagline {
+  @apply text-sm text-muted-foreground leading-relaxed;
+}
+.footer__col {
+  @apply flex flex-col gap-3 pl-8 border-l border-border;
+}
+.footer__col-heading {
+  @apply text-xs font-semibold text-muted-foreground;
+}
+.footer__link {
+  @apply text-sm text-muted-foreground hover:text-foreground transition-colors;
+}
+.footer__bottom {
+  @apply border-t border-border;
+}
+.footer__bottom-inner {
+  @apply max-w-7xl mx-auto px-6 md:px-10 py-5 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-muted-foreground;
+}
+.footer__legal-links {
+  @apply flex items-center gap-4;
+}
+
+/* ---------- HERO ---------- */
+.hero {
+  @apply relative overflow-hidden bg-muted min-h-[90vh] flex items-center;
+}
+.hero__content {
+  @apply max-w-3xl mx-auto px-6 md:px-10 py-20 md:py-32 text-center w-full;
+}
+.hero__title {
+  @apply text-5xl md:text-6xl font-bold text-foreground leading-[1.05] mb-6;
+}
+.hero__subtitle {
+  @apply text-lg text-muted-foreground leading-relaxed max-w-2xl mx-auto mb-10;
+}
+.hero__actions {
+  @apply flex items-center justify-center gap-6;
+}
+.btn-primary {
+  @apply bg-primary hover:bg-primary-hover text-primary-foreground font-medium px-5 py-3 rounded-md flex items-center gap-1.5 transition-colors;
+}
+.btn-link {
+  @apply text-primary hover:text-primary-hover font-medium flex items-center gap-1 transition-colors;
+}
+
+/* ---------- PAGE HEADER ---------- */
+.page-header {
+  @apply w-full border-b border-border;
+}
+.page-header__content {
+  @apply max-w-3xl mx-auto px-6 md:px-10 py-10 md:py-14 text-center;
+}
+.page-header__title {
+  @apply text-4xl md:text-5xl font-bold text-foreground leading-[1.1] mb-4;
+}
+.page-header__subtitle {
+  @apply text-lg text-muted-foreground leading-relaxed max-w-xl mx-auto;
+}
+
+/* ---------- CONTENT SECTION ---------- */
+.content-section {
+  @apply w-full py-10 md:py-14;
+}
+.content-section__inner {
+  @apply max-w-3xl mx-auto px-6 md:px-10;
+}
+.content-section__body {
+  @apply text-foreground leading-relaxed mb-6;
+}
+
+/* ---------- PRICING ---------- */
+.pricing-plans {
+  @apply grid grid-cols-1 md:grid-cols-3 gap-6;
+}
+.pricing-plan {
+  @apply flex flex-col p-8 bg-card border border-border rounded-xl;
+}
+.pricing-plan--featured {
+  @apply border-primary ring-1 ring-primary;
+}
+.pricing-plan__tier {
+  @apply text-xs font-semibold text-muted-foreground mb-4;
+}
+.pricing-plan__rate {
+  @apply flex items-baseline gap-1.5 mb-1;
+}
+.pricing-plan__price {
+  @apply text-4xl font-bold text-foreground;
+}
+.pricing-plan__period {
+  @apply text-sm text-muted-foreground;
+}
+.pricing-plan__note {
+  @apply text-sm text-muted-foreground mb-6 leading-relaxed;
+}
+.pricing-plan__features {
+  @apply flex flex-col gap-2.5 text-sm text-foreground flex-1 mb-8 list-none;
+}
+.pricing-usage {
+  @apply flex flex-col;
+}
+.pricing-usage__rate {
+  @apply flex items-baseline gap-3;
+}
+.pricing-usage__number {
+  @apply text-5xl font-bold text-foreground;
+}
+.pricing-usage__unit {
+  @apply text-muted-foreground text-base;
+}
+.pricing-usage__note {
+  @apply text-sm text-muted-foreground mt-3 max-w-lg;
+}
+.pricing-table {
+  @apply w-full text-sm border-collapse;
+}
+.pricing-table__th {
+  @apply text-left text-xs font-semibold text-muted-foreground pb-3 border-b border-border;
+}
+.pricing-table__row {
+  @apply border-b border-border;
+}
+.pricing-table__td {
+  @apply py-4 text-foreground;
+}
+.pricing-grid {
+  @apply grid grid-cols-1 md:grid-cols-3 gap-6 mt-8;
+}
+.pricing-card {
+  @apply relative flex flex-col p-8 bg-card border border-border rounded-md;
+}
+.pricing-card--featured {
+  @apply border-primary ring-1 ring-primary;
+}
+.pricing-card__tier {
+  @apply text-sm font-semibold text-muted-foreground mb-4;
+}
+.pricing-card__price {
+  @apply text-4xl font-bold text-foreground;
+}
+.pricing-card__period {
+  @apply text-muted-foreground text-sm ml-1;
+}
+.pricing-card__divider {
+  @apply border-t border-border mb-6;
+}
+.pricing-card__features {
+  @apply flex flex-col gap-3 flex-1 mb-8 text-sm text-foreground;
+}
+.pricing-card__feature {
+  @apply flex items-start;
+}
+.pricing-card__cta {
+  @apply w-full inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md text-sm font-medium transition-colors bg-foreground text-primary-foreground hover:bg-foreground/80;
+}
+.pricing-card--featured .pricing-card__cta {
+  @apply bg-primary text-primary-foreground hover:bg-primary-hover;
+}
+
+/* ---------- CONTACT ---------- */
+.contact-layout {
+  @apply max-w-4xl mx-auto px-6 md:px-10 py-10 md:py-14 grid grid-cols-1 md:grid-cols-2 gap-12;
+}
+.contact-info {
+  @apply flex flex-col gap-5;
+}
+.contact-info__item {
+  @apply flex flex-col gap-0.5;
+}
+.contact-info__label {
+  @apply text-xs font-semibold text-muted-foreground;
+}
+.contact-info__value {
+  @apply text-sm text-foreground;
+}
+.contact-form {
+  @apply flex flex-col gap-5;
+}
+.contact-form__field {
+  @apply grid gap-2 text-sm;
+}
+.contact-form__label {
+  @apply font-medium text-foreground;
+}
+.contact-form__input {
+  @apply h-10 rounded-md border border-border bg-background px-3 outline-none focus:ring-2 focus:ring-ring text-sm;
+}
+.contact-form__textarea {
+  @apply rounded-md border border-border bg-background px-3 py-2.5 outline-none focus:ring-2 focus:ring-ring text-sm resize-none min-h-[140px];
+}
+.contact-form__submit {
+  @apply self-start inline-flex items-center gap-2 h-10 px-5 rounded-md text-sm font-medium bg-primary text-primary-foreground hover:bg-primary-hover transition-colors;
+}
+
+/* ---------- COMING SOON ---------- */
+.coming-soon {
+  @apply flex-1 flex items-center justify-center min-h-[40vh];
+}
+.coming-soon__inner {
+  @apply max-w-md mx-auto px-6 py-10 flex flex-col gap-3;
+}
+.coming-soon__title {
+  @apply text-2xl font-bold text-foreground;
+}
+.coming-soon__text {
+  @apply text-sm text-muted-foreground;
+}
+
+/* ---------- LEGAL ---------- */
+.legal-page__inner {
+  @apply max-w-3xl mx-auto px-6 md:px-10 py-10 md:py-14;
+}
+.legal-page__meta {
+  @apply text-xs text-muted-foreground mb-10;
+}
+.legal-page__section {
+  @apply mb-10;
+}
+.legal-page__section-heading {
+  @apply text-xl font-semibold text-foreground mb-3;
+}
+.legal-page__text {
+  @apply text-sm text-muted-foreground leading-relaxed mb-3;
+}
+.legal-page__list {
+  @apply list-disc list-inside text-sm text-muted-foreground leading-relaxed space-y-1 mb-3;
+}
+
+

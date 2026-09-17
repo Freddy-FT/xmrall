@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+
+{% block title %}Email confirmation error — XmrAll{% endblock %}
+
+{% block content %}
+<div class="coming-soon">
+  <div class="coming-soon__inner">
+    <h1 class="coming-soon__title">Link not valid</h1>
+    <p class="coming-soon__text">{{ error }}</p>
+    <a href="{% url 'settings' %}" class="btn-primary cta-spaced">Back to settings</a>
+  </div>
+</div>
+{% endblock %}

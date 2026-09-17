@@ -1,0 +1,113 @@
+<!-- prettier-ignore -->
+{% load static %}
+
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{% block title %}XmrAll{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'main.css' %}" />
+  </head>
+
+  <body class="dashboard-body">
+    <!-- Mobile hamburger toggle input -->
+    <input type="checkbox" id="sidebar-toggle" class="sidebar-toggle" aria-hidden="true" />
+
+    <!-- Mobile overlay (closes sidebar when tapped) -->
+    <label for="sidebar-toggle" class="dashboard-layout__overlay" aria-hidden="true"></label>
+
+    <div class="dashboard-layout">
+      <!-- Sidebar -->
+      <aside class="dashboard-layout__sidebar">
+
+        <!-- Logo / product name -->
+        <div class="sidebar-logo">
+          <a href="{% url 'wallet_list' %}" class="sidebar-logo__link">
+            <span class="wordmark"><span class="glyph">ɱ</span>XmrAll</span>
+          </a>
+        </div>
+
+        <!-- Navigation -->
+        <nav class="sidebar-nav" hx-boost="true">
+
+          <!-- Payments group -->
+          <p class="sidebar-group-label">Payments</p>
+          <ul class="sidebar-nav-list">
+            <li>
+              <a href="{% url 'wallet_list' %}"
+                 class="sidebar-nav-link{% if request.path == '/dashboard/wallets/' %} sidebar-nav-link--active{% endif %}">
+                Wallets
+              </a>
+            </li>
+            <li>
+              <a href="{% url 'invoice_list' %}"
+                 class="sidebar-nav-link{% if '/dashboard/invoices' in request.path %} sidebar-nav-link--active{% endif %}">
+                Invoices
+              </a>
+            </li>
+          </ul>
+
+          <!-- Developer group -->
+          <p class="sidebar-group-label">Developer</p>
+          <ul class="sidebar-nav-list">
+            <li>
+              <a href="{% url 'api_key_list' %}"
+                 class="sidebar-nav-link{% if '/dashboard/api-keys' in request.path %} sidebar-nav-link--active{% endif %}">
+                API Keys
+              </a>
+            </li>
+            <li>
+              <a href="{% url 'webhook_config' %}"
+                 class="sidebar-nav-link{% if '/dashboard/settings/webhook' in request.path %} sidebar-nav-link--active{% endif %}">
+                Webhook
+              </a>
+            </li>
+          </ul>
+
+          <!-- Settings group -->
+          <p class="sidebar-group-label">Settings</p>
+          <ul class="sidebar-nav-list">
+            <li>
+              <a href="{% url 'settings' %}"
+                 class="sidebar-nav-link{% if request.path == '/dashboard/settings/' %} sidebar-nav-link--active{% endif %}">
+                Organisation
+              </a>
+            </li>
+          </ul>
+
+        </nav>
+
+        <!-- Logout -->
+        <div class="sidebar-logout">
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="sidebar-logout__button">
+              Log out
+            </button>
+          </form>
+        </div>
+      </aside>
+
+      <!-- Main content -->
+      <div class="dashboard-layout__main">
+
+        <!-- Mobile top bar -->
+        <header class="dashboard-topbar">
+          <label for="sidebar-toggle" class="dashboard-topbar__toggle" aria-label="Toggle navigation">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <line x1="3" y1="6" x2="21" y2="6"/>
+              <line x1="3" y1="12" x2="21" y2="12"/>
+              <line x1="3" y1="18" x2="21" y2="18"/>
+            </svg>
+          </label>
+          <span class="wordmark"><span class="glyph">ɱ</span>XmrAll</span>
+        </header>
+
+        <main id="main-content" class="dashboard-layout__content">
+          {% block content %}{% endblock %}
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+<!-- prettier-ignore -->
+{% extends "base.html" %} {% block title %}Support — XmrAll{% endblock %}
+{% block content %}
+
+{% include "partials/navbar.html" %}
+
+<div class="coming-soon">
+  <div class="coming-soon__inner">
+    <h1 class="coming-soon__title">Support.</h1>
+    <p class="coming-soon__text">Email <strong>support@xmrall.com</strong></p>
+    <a href="{% url 'contact' %}" class="btn-primary cta-spaced">Contact form</a>
+  </div>
+</div>
+
+{% include "partials/footer.html" %}
+
+{% endblock %}

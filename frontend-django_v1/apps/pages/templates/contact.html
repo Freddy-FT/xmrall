@@ -1,0 +1,49 @@
+<!-- prettier-ignore -->
+{% extends "base.html" %} {% block title %}Contact — XmrAll{% endblock %}
+{% block content %}
+
+{% include "partials/navbar.html" %}
+
+<div class="page-header">
+  <div class="page-header__content">
+    <h1 class="page-header__title">Contact.</h1>
+  </div>
+</div>
+
+<div class="contact-layout">
+  <div class="contact-info">
+    <div class="contact-info__item">
+      <span class="contact-info__label">General</span>
+      <span class="contact-info__value">hello@xmrall.com</span>
+    </div>
+    <div class="contact-info__item">
+      <span class="contact-info__label">Support</span>
+      <span class="contact-info__value">support@xmrall.com</span>
+    </div>
+    <div class="contact-info__item">
+      <span class="contact-info__label">Sales</span>
+      <span class="contact-info__value">sales@xmrall.com</span>
+    </div>
+  </div>
+
+  <form class="contact-form" method="post" action="#">
+    {% csrf_token %}
+    <div class="contact-form__field">
+      <label class="contact-form__label">Name</label>
+      <input type="text" name="name" class="contact-form__input" placeholder="Your name" required />
+    </div>
+    <div class="contact-form__field">
+      <label class="contact-form__label">Email</label>
+      <input type="email" name="email" class="contact-form__input" placeholder="you@example.com" required />
+    </div>
+    <div class="contact-form__field">
+      <label class="contact-form__label">Message</label>
+      <textarea name="message" class="contact-form__textarea" placeholder="Your message" required></textarea>
+    </div>
+    <button type="submit" class="contact-form__submit">Send</button>
+  </form>
+</div>
+
+{% include "partials/footer.html" %}
+
+{% endblock %}
