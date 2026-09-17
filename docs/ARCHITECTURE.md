@@ -13,8 +13,7 @@ events.
 ## Two services, two databases
 
 Monorepo, two independently deployable services, no shared DB, no
-cross-DB foreign keys. *(Folder layout below is assumed, not verified
-against your actual repo.)*
+cross-DB foreign keys.
 
 ```
 frontend-django_v1/   # human/UI-facing
@@ -70,13 +69,13 @@ Rationale for the prefixed-string-vs-plain-UUID split is in
 
 **Django**: Python 3.13, Django 6.0 (non-LTS — deliberate choice, not an
 oversight), uv, PostgreSQL, server-rendered templates + HTMX
-(progressive enhancement only), Tailwind CSS, django-environ +
-`settings/{base,dev,prod}.py`, pytest-django, Docker, django-axes,
+(progressive enhancement only), hand-written CSS (`static/main.css`, no build step), django-environ +
+`settings/{base,development,docker,test,production}.py`, pytest-django, Docker, django-axes,
 stdlib JSON logging to stdout
 
 **Go**: chi router, pgx (native) + sqlc (compile-time query codegen),
 golang-migrate, River (webhook job queue — rationale: `docs/DECISIONS.md`
-D3), caarlos0/env + joho/godotenv, stdlib `log/slog`, stdlib `net/http`
+D3), go-redis (rate-limit counter — see D10), caarlos0/env + joho/godotenv, stdlib `log/slog`, stdlib `net/http`
 (hand-rolled LWS wrapper), stdlib `testing` + testify, go-playground/validator,
 manual DI in `main.go`, `fmt.Errorf` `%w` wrapping, `KMSClient` interface
 (provider open — `docs/DECISIONS.md` D6)
@@ -84,6 +83,27 @@ manual DI in `main.go`, `fmt.Errorf` `%w` wrapping, `KMSClient` interface
 **Infrastructure**: monero-lws, pruned monerod node, ZeroMQ push from
 monerod to LWS, KMS-backed envelope encryption for view keys (provider
 open), separate PostgreSQL DBs per service
+
+## Go internal API
+
+Django↔Go traffic only, path prefix `/internal/v1/`. No auth middleware
+currently — assumed network-isolated (trusted caller).
+
+- `POST /internal/v1/organisation` — org sync from Django on create
+- `DELETE /internal/v1/organisation/{id}` — org mirror cleanup on Django delete (idempotent)
+- `POST /internal/v1/wallet` — register address + view key, triggers LWS
+  `/add_account`
+- `GET  /internal/v1/wallet/{id}?org_id=<org_id>` — fetch wallet (404 for
+  wrong-org per D8)
+- `GET  /internal/v1/wallets/{orgID}` — list wallets for an org
+- `PUT  /internal/v1/organisation/{id}/rate-limit` — update per-org rate-limit
+  override; body `{"rpm": <int|null>}`, null clears override and restores
+  global `RATE_LIMIT_RPM` default; called by Django when a plan's RPM changes
+- `POST /internal/v1/apikey` — create API key for org; returns full token once
+- `DELETE /internal/v1/apikey/{id}` — revoke API key
+- `GET  /internal/v1/apikeys/{orgID}` — list API keys for org (no plaintext token)
+- `PUT  /internal/v1/organisation/{id}/webhook` — write webhook URL and secret to org mirror row; body `{"url": "...", "secret": "..."}`, secret stored plaintext for now (Known Gap — see Known Gaps)
+- `GET  /internal/v1/organisation/{id}/webhook` — read webhook config for org; returns `{"configured": true, "url": "...", "secret_prefix": "<8 chars>"}` or `{"configured": false}`
 
 ## Go public API (v1)
 
@@ -121,15 +141,41 @@ external-facing; `/internal/` is Django↔Go only).
 - Go layout is domain-driven (`internal/wallet/`, `internal/org/`,
   `internal/lws/`), not layered by technical concern
 - Go DI is manual, in `main.go` — no framework
+- Go test double base lives in `internal/testutil/` — embed `FakeQuerier`
+  and override only the methods the package under test calls
 
 (Why this order, not just what it is: `docs/DECISIONS.md`.)
 
-## Known gaps
+Go code patterns (service shape, handler shape, DI wiring, stub
+conventions): `docs/CONVENTIONS.md`.
 
-- KMS provider not chosen — blocks wallet creation (this is the single
-  entry for this gap; don't restate it elsewhere)
+## Local development
+
+`docker compose up` from the repo root starts all services: `django-db`
+(Postgres, host port 5434 → container 5432), `go-db` (Postgres, host port
+5433 → container 5432), `redis` (no published host port), `django`
+(port 8000), `go` (host port 3001 → container 3000).
+
+- Django runs with `DJANGO_SETTINGS_MODULE=config.settings.docker`
+  (`frontend-django_v1/config/settings/docker.py`); source is volume-mounted
+  so Python/template edits hot-reload without a rebuild.
+- Go is a compiled binary; run `docker compose up --build` after Go code changes.
+- Migrations run automatically on container startup for both services.
+- Copy `.env.example` to `.env` and adjust as needed before first boot.
+
+
+
+- KMS provider not chosen — `stubKMSClient` (identity stub) wired in
+  `main.go` until D6 resolves; wallet create/get routes work but view
+  keys are stored unencrypted in this state
 - LWS admin key handling (KMS-stored, network-isolated, audit-logged)
   is a recommendation, not yet implemented
 - Org-configurable permission editing UI deferred, but
   `has_permission(user, org, action)` is already wired at call sites
 - `CONTEXT.md` placement across the monorepo is still undecided
+- LWS polling matches every detected tx against every open invoice for
+  the wallet. If multiple open invoices exist for one wallet simultaneously,
+  each tx is recorded against all of them — a known simplification for v1
+  since the typical case is one open invoice per wallet at a time.
+- Webhook secrets stored plaintext in Go's `organisations` row — will be
+  envelope-encrypted via KMS once D6 resolves, same as view keys.

@@ -81,8 +81,9 @@ fact independent of the invoice's aggregate state. Canonical term —
 supersedes earlier "transaction" wording for the same concept.
 - **Owned/seen by:** Go only — not exposed cross-boundary; Django sees
   only the Invoice's derived status via its live-proxy
-- **ID scheme:** not yet decided — Go-internal only, so no prefix needed
-  by the cross-boundary rule, but the exact PK shape is still open
+- **ID scheme:** `BIGSERIAL` (auto-incrementing int64, Go-internal — no prefix
+  required by the cross-boundary rule since Django never references Payment
+  IDs directly)
 - **Distinguish from:** *Invoice* — Invoice is the aggregate request;
   Payment is one matched on-chain fact against it (an invoice can have
   zero, one, or several).
@@ -94,8 +95,9 @@ per lifecycle event, updated in place across retries (not an append-only
 per-attempt log) — retried via River per the schedule in `docs/DECISIONS.md`.
 - **Owned/seen by:** Go only — delivery/retry logic is entirely Go's;
   Django only edits the endpoint URL/secret config, via live-proxy
-- **ID scheme:** not yet decided — Go-internal, so no cross-boundary
-  prefix required
+- **ID scheme:** `BIGSERIAL` (auto-incrementing int64, Go-internal — same
+  rationale as Payment: Django never references Webhook IDs directly so
+  no cross-boundary prefix is required)
 - **Distinguish from:** *Invoice lifecycle event* — the lifecycle event
   (e.g. "paid") is the domain fact; the Webhook row is xmrall's record of
   delivering that fact to the merchant, including retry state.
@@ -113,10 +115,32 @@ for an Org can act on that Org's invoices.
 - **Distinguish from:** *Organisation* — the key authenticates as an Org,
   it isn't an entity with its own lifecycle beyond issue/revoke.
 
+### Plan
+Rate-limit tier — the named definition of a requests/minute ceiling.
+Editing a Plan's rpm in Django admin pushes the new ceiling to Go for
+every subscribed org without a Go redeploy.
+- **Owned/seen by:** Django only (billing app, source of truth) — Go
+  never sees the Plan itself, only the synced rpm scalar on its
+  `organisations` mirror row
+- **ID scheme:** `BigAutoField` (auto-incrementing int64, Django-internal —
+  same rationale as Membership: Go never references Plan IDs directly so
+  no cross-boundary prefix is required)
+- **Distinguish from:** *Subscription* — Plan is the tier definition;
+  Subscription is an Organisation's link *into* a Plan. *Distinguish
+  from* the `rate_limit_rpm` mirror column — that column is the synced
+  scalar on Go's side, not the tier itself.
+
+### Subscription
+Join record linking an Organisation to its Plan. At most one active
+plan per Organisation.
+- **Owned/seen by:** Django only (billing app) — internal to plan
+  assignment, no Go visibility
+- **ID scheme:** `BigAutoField` (auto-incrementing int64, Django-internal,
+  same rationale as Plan)
+- **Distinguish from:** *Membership* — both are join records, but
+  Membership links a User *into* an Organisation while Subscription links
+  an Organisation *into* a Plan.
+
 ---
 
 ## Open (not yet decided)
-- **Payment PK shape** — confirmed Go-internal/no prefix, but the exact
-  primary key type isn't chosen yet.
-- **Webhook delivery PK shape** — same: confirmed Go-internal, exact PK
-  type open.

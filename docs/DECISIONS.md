@@ -65,7 +65,7 @@ service boundary itself. Retry policy, auth headers, timeouts, and error
 translation are each a single design decision; if they lived at every
 call site instead of one module, changing any one of them would mean
 touching every caller (change amplification) instead of one file. Callers
-only ever see success or a typed `WalletServiceError` — the HTTP
+only ever see success or a typed `GoServiceError` — the HTTP
 mechanics are fully hidden.
 
 ---
@@ -126,3 +126,101 @@ don't "fix" it to 403 later without revisiting this entry.
 
 Depletion-monitoring logic needs to know the runtime-configured
 per-account subaddress limit in LWS. Exact value not yet determined.
+
+---
+
+## D10 — Public API rate limit: 60 requests/minute per org (Redis-backed)
+**Status:** Locked
+
+Default rate limit is 60 requests/minute per org, configurable via the
+`RATE_LIMIT_RPM` environment variable. The counter is a fixed-window
+(one-minute window) keyed by `OrgID+minute`, stored in Redis using an
+atomic Lua script (INCR + EXPIRE on first touch) so the count is shared
+across all running instances.
+
+**Why 60 rpm:** gives typical merchants comfortable headroom for polling
+without opening the service to trivial DoS from a single org. The env var
+allows tuning without a redeploy once real traffic patterns are known.
+
+**Why Redis-backed:** the original in-process (sync.Map) counter diverged
+across instances and reset on restart — making the limit per-instance
+rather than per-org under horizontal scaling. A shared Redis counter fixes
+both problems with one atomic primitive. On Redis failure the middleware
+fails open (allows the request) to avoid Redis becoming a hard availability
+dependency for the API. Connection is configured via `REDIS_URL`.
+
+---
+
+## D12 — Webhook config: push-on-save, Go owns the record
+**Status:** Locked
+
+Django pushes `webhook_url` and `webhook_secret` to Go via
+`PUT /internal/v1/organisation/{id}/webhook` immediately after the merchant
+saves the settings form. Go's `organisations` row is the single source of
+truth for webhook config at delivery time; Django stores nothing locally
+(no model fields, no migration). The dashboard reads config back via
+`GET /internal/v1/organisation/{id}/webhook` (live-proxy, same as API keys
+and Invoices).
+
+**Why push, not pull:** Go's webhook worker needs the secret at delivery time.
+Pull-at-delivery would require the worker to make a synchronous HTTP call to
+Django on every delivery attempt, coupling Go's runtime availability to
+Django's. Push-on-save keeps Go independent at runtime — the delivery worker
+reads only its own DB. Matches D11's established pattern of writing
+org-scoped config to Go's mirror row via an internal route, rather than
+inventing a second sync mechanism.
+
+**Why Django generates the secret:** Django already has `secrets.token_hex`
+and owns the one-time-display UX. Go storing whatever it receives keeps the
+route shape simple (no response body on PUT) and is consistent with how API
+key tokens are handled (caller generates, Go stores the hash).
+
+**Known Gap:** the secret is currently stored plaintext in Go's
+`organisations` row. It will be envelope-encrypted via KMS when D6 resolves,
+in the same pass as view keys.
+
+---
+
+## D11 — Per-org rpm ceiling stored on the Organisation mirror row
+**Status:** Locked
+
+The rate-limit ceiling for each org lives as `rate_limit_rpm INT NULL` on
+the `organisations` table in Go's Postgres database. NULL means "use the
+global `RATE_LIMIT_RPM` default." Django syncs the value to Go via
+`PUT /internal/v1/organisation/{id}/rate-limit` when a plan's rpm changes.
+
+**Why this column, not a separate table:** the rpm ceiling is a single
+scalar that belongs to the org — adding a join table for it would be
+over-engineering. Keeping it on the row also means the `Validate` JOIN
+(api_keys → organisations) already pays the cost of loading the org; the
+rpm value comes for free with no extra query per request.
+
+**Why NOT a separate rpm-sync endpoint:** the `organisations` row is
+already the Go-side mirror of Django's `Organisation`. Adding rpm to that
+mirror is the natural extension of the existing sync pattern (issue 01's
+`POST /internal/v1/organisation`) rather than inventing a second sync
+mechanism.
+
+**Fallback:** `RATE_LIMIT_RPM` env var remains the default for orgs with
+`rate_limit_rpm IS NULL`; it is not removed.
+
+---
+
+## D13 — Invoice proxy auth: go_client picks a live API key internally
+**Status:** Locked
+
+`go_client.list_invoices(org_id, cursor, limit)` and
+`go_client.get_invoice(invoice_id, org_id)` call Go's public
+`/api/v1/invoices` endpoint, which requires a `Bearer` API key. Because
+Go infers the org from the key (not a query param), `go_client` must
+internally call `list_api_keys(org_id)` to select a non-revoked key and
+attach it as the `Authorization` header. This two-call cost is hidden
+inside `go_client`; callers pass only `org_id` and get back invoice data
+or a `GoServiceError`.
+
+**Why hide it in go_client, not expose to callers:** callers (views) have
+no business knowing that invoice access requires an API key. Exposing the
+detail would mean every invoice view must coordinate two service calls —
+change amplification if the auth scheme ever changes. Hiding it in
+`go_client` keeps the invariant (D4) that the deep module owns all HTTP
+mechanics.
