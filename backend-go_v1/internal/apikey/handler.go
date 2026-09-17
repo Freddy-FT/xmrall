@@ -7,6 +7,13 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+// Routes registers all API key routes onto r. Call inside the /internal/v1 sub-router.
+func (h *Handler) Routes(r chi.Router) {
+	r.Post("/apikey", h.CreateAPIKey)
+	r.Delete("/apikey/{id}", h.RevokeAPIKey)
+	r.Get("/apikeys/{orgID}", h.ListAPIKeys)
+}
+
 // Handler is the thin HTTP adapter for API key operations. It parses the
 // request, delegates to Service, and formats the response. No business logic
 // lives here.

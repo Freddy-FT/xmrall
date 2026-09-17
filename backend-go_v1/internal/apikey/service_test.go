@@ -13,11 +13,13 @@ import (
 
 	"server_v1/db"
 	"server_v1/internal/apikey"
+	"server_v1/internal/testutil"
 )
 
-// fakeQuerier is a hand-rolled stub for db.Querier. Only the methods used by
-// apikey.Service need real implementations; the rest panic to catch accidental calls.
+// fakeQuerier embeds testutil.FakeQuerier and overrides the methods
+// apikey.Service calls (CreateAPIKey, GetAPIKeyWithOrgRPM, RevokeAPIKey, ListAPIKeysByOrg).
 type fakeQuerier struct {
+	testutil.FakeQuerier
 	keys map[string]db.ApiKey // keyed by token_hash
 }
 
@@ -37,12 +39,12 @@ func (f *fakeQuerier) CreateAPIKey(_ context.Context, arg db.CreateAPIKeyParams)
 	return key, nil
 }
 
-func (f *fakeQuerier) GetAPIKeyByHash(_ context.Context, hash string) (db.ApiKey, error) {
+func (f *fakeQuerier) GetAPIKeyWithOrgRPM(_ context.Context, hash string) (db.GetAPIKeyWithOrgRPMRow, error) {
 	key, ok := f.keys[hash]
 	if !ok {
-		return db.ApiKey{}, errors.New("no rows")
+		return db.GetAPIKeyWithOrgRPMRow{}, errors.New("no rows")
 	}
-	return key, nil
+	return db.GetAPIKeyWithOrgRPMRow{ApiKey: key}, nil
 }
 
 func (f *fakeQuerier) RevokeAPIKey(_ context.Context, id string) (db.ApiKey, error) {
@@ -66,19 +68,6 @@ func (f *fakeQuerier) ListAPIKeysByOrg(_ context.Context, orgID string) ([]db.Ap
 	return result, nil
 }
 
-func (f *fakeQuerier) CreateOrganisation(_ context.Context, _ db.CreateOrganisationParams) (db.Organisation, error) {
-	panic("not implemented")
-}
-func (f *fakeQuerier) CreateWallet(_ context.Context, _ db.CreateWalletParams) (db.Wallet, error) {
-	panic("not implemented")
-}
-func (f *fakeQuerier) GetWallet(_ context.Context, _ string) (db.Wallet, error) {
-	panic("not implemented")
-}
-func (f *fakeQuerier) ListWalletsByOrg(_ context.Context, _ string) ([]db.Wallet, error) {
-	panic("not implemented")
-}
-
 func TestService_Create_TokenFormat(t *testing.T) {
 	svc := apikey.NewService(newFakeQuerier())
 	token, key, err := svc.Create(context.Background(), "org_abc")
@@ -96,14 +85,24 @@ func TestService_Validate_ValidToken(t *testing.T) {
 	token, _, err := svc.Create(context.Background(), "org_abc")
 	require.NoError(t, err)
 
-	key, err := svc.Validate(context.Background(), token)
+	key, _, err := svc.Validate(context.Background(), token)
 	require.NoError(t, err)
 	assert.Equal(t, "org_abc", key.OrgID)
 }
 
+func TestService_Validate_NoOrgOverride_ReturnsNilRPM(t *testing.T) {
+	svc := apikey.NewService(newFakeQuerier())
+	token, _, err := svc.Create(context.Background(), "org_abc")
+	require.NoError(t, err)
+
+	_, rpm, err := svc.Validate(context.Background(), token)
+	require.NoError(t, err)
+	assert.Nil(t, rpm, "no plan override should return nil rpm")
+}
+
 func TestService_Validate_UnknownToken(t *testing.T) {
 	svc := apikey.NewService(newFakeQuerier())
-	_, err := svc.Validate(context.Background(), "xmr_live_doesnotexist")
+	_, _, err := svc.Validate(context.Background(), "xmr_live_doesnotexist")
 	assert.ErrorIs(t, err, apikey.ErrInvalidKey)
 }
 
@@ -115,7 +114,7 @@ func TestService_Validate_RevokedToken(t *testing.T) {
 	_, err = svc.Revoke(context.Background(), created.ID)
 	require.NoError(t, err)
 
-	_, err = svc.Validate(context.Background(), token)
+	_, _, err = svc.Validate(context.Background(), token)
 	assert.ErrorIs(t, err, apikey.ErrInvalidKey)
 }
 

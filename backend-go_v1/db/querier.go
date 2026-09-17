@@ -10,13 +10,31 @@ import (
 
 type Querier interface {
 	CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (ApiKey, error)
+	CreateIdempotencyKey(ctx context.Context, arg CreateIdempotencyKeyParams) (IdempotencyKey, error)
+	CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (Invoice, error)
 	CreateOrganisation(ctx context.Context, arg CreateOrganisationParams) (Organisation, error)
+	CreatePayment(ctx context.Context, arg CreatePaymentParams) (Payment, error)
 	CreateWallet(ctx context.Context, arg CreateWalletParams) (Wallet, error)
+	CreateWebhook(ctx context.Context, arg CreateWebhookParams) (Webhook, error)
+	DeleteOrganisation(ctx context.Context, id string) error
 	GetAPIKeyByHash(ctx context.Context, tokenHash string) (ApiKey, error)
+	GetAPIKeyWithOrgRPM(ctx context.Context, tokenHash string) (GetAPIKeyWithOrgRPMRow, error)
+	GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (IdempotencyKey, error)
+	GetInvoice(ctx context.Context, id string) (Invoice, error)
+	GetOrganisation(ctx context.Context, id string) (Organisation, error)
 	GetWallet(ctx context.Context, id string) (Wallet, error)
+	GetWebhook(ctx context.Context, id int64) (Webhook, error)
 	ListAPIKeysByOrg(ctx context.Context, orgID string) ([]ApiKey, error)
+	ListAllWallets(ctx context.Context) ([]Wallet, error)
+	ListInvoicesByOrg(ctx context.Context, arg ListInvoicesByOrgParams) ([]Invoice, error)
+	ListInvoicesByWallet(ctx context.Context, walletID string) ([]Invoice, error)
+	ListPaymentsForInvoice(ctx context.Context, invoiceID string) ([]Payment, error)
 	ListWalletsByOrg(ctx context.Context, orgID string) ([]Wallet, error)
 	RevokeAPIKey(ctx context.Context, id string) (ApiKey, error)
+	SetRateLimitRPM(ctx context.Context, arg SetRateLimitRPMParams) (Organisation, error)
+	SetWebhookConfig(ctx context.Context, arg SetWebhookConfigParams) (Organisation, error)
+	SumPaymentsForInvoice(ctx context.Context, invoiceID string) (int64, error)
+	UpdateWebhookAttempt(ctx context.Context, arg UpdateWebhookAttemptParams) (Webhook, error)
 }
 
 var _ Querier = (*Queries)(nil)

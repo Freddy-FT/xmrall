@@ -57,6 +57,36 @@ func (q *Queries) GetWallet(ctx context.Context, id string) (Wallet, error) {
 	return i, err
 }
 
+const listAllWallets = `-- name: ListAllWallets :many
+SELECT id, org_id, address, encrypted_view_key, created_at FROM wallets ORDER BY created_at DESC
+`
+
+func (q *Queries) ListAllWallets(ctx context.Context) ([]Wallet, error) {
+	rows, err := q.db.Query(ctx, listAllWallets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Wallet{}
+	for rows.Next() {
+		var i Wallet
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.Address,
+			&i.EncryptedViewKey,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWalletsByOrg = `-- name: ListWalletsByOrg :many
 SELECT id, org_id, address, encrypted_view_key, created_at FROM wallets WHERE org_id = $1 ORDER BY created_at DESC
 `

@@ -7,12 +7,14 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createOrganisation = `-- name: CreateOrganisation :one
 INSERT INTO organisations (id, name)
 VALUES ($1, $2)
-RETURNING id, name, created_at
+RETURNING id, name, created_at, webhook_url, webhook_secret, rate_limit_rpm
 `
 
 type CreateOrganisationParams struct {
@@ -23,6 +25,123 @@ type CreateOrganisationParams struct {
 func (q *Queries) CreateOrganisation(ctx context.Context, arg CreateOrganisationParams) (Organisation, error) {
 	row := q.db.QueryRow(ctx, createOrganisation, arg.ID, arg.Name)
 	var i Organisation
-	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.WebhookUrl,
+		&i.WebhookSecret,
+		&i.RateLimitRpm,
+	)
 	return i, err
+}
+
+const deleteOrganisation = `-- name: DeleteOrganisation :exec
+DELETE FROM organisations WHERE id = $1
+`
+
+func (q *Queries) DeleteOrganisation(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, deleteOrganisation, id)
+	return err
+}
+
+const getOrganisation = `-- name: GetOrganisation :one
+SELECT id, name, created_at, webhook_url, webhook_secret, rate_limit_rpm FROM organisations
+WHERE id = $1
+`
+
+func (q *Queries) GetOrganisation(ctx context.Context, id string) (Organisation, error) {
+	row := q.db.QueryRow(ctx, getOrganisation, id)
+	var i Organisation
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.WebhookUrl,
+		&i.WebhookSecret,
+		&i.RateLimitRpm,
+	)
+	return i, err
+}
+
+const setWebhookConfig = `-- name: SetWebhookConfig :one
+UPDATE organisations
+SET webhook_url    = $2,
+    webhook_secret = $3
+WHERE id = $1
+RETURNING id, name, created_at, webhook_url, webhook_secret, rate_limit_rpm
+`
+
+type SetWebhookConfigParams struct {
+	ID            string `json:"id"`
+	WebhookUrl    string `json:"webhook_url"`
+	WebhookSecret string `json:"webhook_secret"`
+}
+
+func (q *Queries) SetWebhookConfig(ctx context.Context, arg SetWebhookConfigParams) (Organisation, error) {
+	row := q.db.QueryRow(ctx, setWebhookConfig, arg.ID, arg.WebhookUrl, arg.WebhookSecret)
+	var i Organisation
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.WebhookUrl,
+		&i.WebhookSecret,
+		&i.RateLimitRpm,
+	)
+	return i, err
+}
+
+const setRateLimitRPM = `-- name: SetRateLimitRPM :one
+UPDATE organisations
+SET rate_limit_rpm = $2
+WHERE id = $1
+RETURNING id, name, created_at, webhook_url, webhook_secret, rate_limit_rpm
+`
+
+type SetRateLimitRPMParams struct {
+	ID           string      `json:"id"`
+	RateLimitRpm pgtype.Int4 `json:"rate_limit_rpm"`
+}
+
+func (q *Queries) SetRateLimitRPM(ctx context.Context, arg SetRateLimitRPMParams) (Organisation, error) {
+	row := q.db.QueryRow(ctx, setRateLimitRPM, arg.ID, arg.RateLimitRpm)
+	var i Organisation
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.WebhookUrl,
+		&i.WebhookSecret,
+		&i.RateLimitRpm,
+	)
+	return i, err
+}
+
+const getAPIKeyWithOrgRPM = `-- name: GetAPIKeyWithOrgRPM :one
+SELECT k.id, k.org_id, k.token_hash, k.display_prefix, k.revoked_at, k.created_at,
+       o.rate_limit_rpm
+FROM api_keys k
+JOIN organisations o ON o.id = k.org_id
+WHERE k.token_hash = $1
+`
+
+type GetAPIKeyWithOrgRPMRow struct {
+	ApiKey       ApiKey      `json:"api_key"`
+	RateLimitRpm pgtype.Int4 `json:"rate_limit_rpm"`
+}
+
+func (q *Queries) GetAPIKeyWithOrgRPM(ctx context.Context, tokenHash string) (GetAPIKeyWithOrgRPMRow, error) {
+	row := q.db.QueryRow(ctx, getAPIKeyWithOrgRPM, tokenHash)
+	var r GetAPIKeyWithOrgRPMRow
+	err := row.Scan(
+		&r.ApiKey.ID,
+		&r.ApiKey.OrgID,
+		&r.ApiKey.TokenHash,
+		&r.ApiKey.DisplayPrefix,
+		&r.ApiKey.RevokedAt,
+		&r.ApiKey.CreatedAt,
+		&r.RateLimitRpm,
+	)
+	return r, err
 }

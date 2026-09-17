@@ -57,21 +57,30 @@ func (s *Service) Create(ctx context.Context, orgID string) (token string, key d
 	return token, key, nil
 }
 
-// Validate returns the stored ApiKey for the given token, or ErrInvalidKey if
-// the token is unknown or has been revoked. Unexpected DB errors are wrapped
-// and returned as ErrInvalidKey to avoid leaking internals to callers.
-func (s *Service) Validate(ctx context.Context, token string) (db.ApiKey, error) {
+// Validate returns the stored ApiKey for the given token along with the org's
+// rate-limit ceiling, or ErrInvalidKey if the token is unknown or has been
+// revoked. rpmOverride is nil when the org has no plan-level override — callers
+// should fall back to the global RATE_LIMIT_RPM default in that case.
+// Unexpected DB errors are wrapped and returned as ErrInvalidKey to avoid
+// leaking internals to callers.
+func (s *Service) Validate(ctx context.Context, token string) (db.ApiKey, *int, error) {
 	sum := sha256.Sum256([]byte(token))
 	hash := hex.EncodeToString(sum[:])
 
-	key, err := s.q.GetAPIKeyByHash(ctx, hash)
+	row, err := s.q.GetAPIKeyWithOrgRPM(ctx, hash)
 	if err != nil {
-		return db.ApiKey{}, ErrInvalidKey
+		return db.ApiKey{}, nil, ErrInvalidKey
 	}
-	if key.RevokedAt.Valid {
-		return db.ApiKey{}, ErrInvalidKey
+	if row.ApiKey.RevokedAt.Valid {
+		return db.ApiKey{}, nil, ErrInvalidKey
 	}
-	return key, nil
+
+	var rpmOverride *int
+	if row.RateLimitRpm.Valid {
+		v := int(row.RateLimitRpm.Int32)
+		rpmOverride = &v
+	}
+	return row.ApiKey, rpmOverride, nil
 }
 
 // Revoke marks the key with the given ID as revoked and returns the updated row.

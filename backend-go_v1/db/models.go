@@ -17,10 +17,40 @@ type ApiKey struct {
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 }
 
+type IdempotencyKey struct {
+	ID             string             `json:"id"`
+	OrgID          string             `json:"org_id"`
+	IdempotencyKey string             `json:"idempotency_key"`
+	RequestHash    string             `json:"request_hash"`
+	InvoiceID      string             `json:"invoice_id"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type Invoice struct {
+	ID         string             `json:"id"`
+	OrgID      string             `json:"org_id"`
+	WalletID   string             `json:"wallet_id"`
+	AmountPico int64              `json:"amount_pico"`
+	Memo       string             `json:"memo"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
+}
+
 type Organisation struct {
-	ID        string             `json:"id"`
-	Name      string             `json:"name"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	ID             string             `json:"id"`
+	Name           string             `json:"name"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	WebhookUrl     string             `json:"webhook_url"`
+	WebhookSecret  string             `json:"webhook_secret"`
+	RateLimitRpm   pgtype.Int4        `json:"rate_limit_rpm"`
+}
+
+type Payment struct {
+	ID         int64              `json:"id"`
+	InvoiceID  string             `json:"invoice_id"`
+	TxID       string             `json:"tx_id"`
+	AmountAtom int64              `json:"amount_atom"`
+	DetectedAt pgtype.Timestamptz `json:"detected_at"`
 }
 
 type Wallet struct {
@@ -29,4 +59,16 @@ type Wallet struct {
 	Address          string             `json:"address"`
 	EncryptedViewKey string             `json:"encrypted_view_key"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+}
+
+type Webhook struct {
+	ID           int64              `json:"id"`
+	OrgID        string             `json:"org_id"`
+	InvoiceID    string             `json:"invoice_id"`
+	Event        string             `json:"event"`
+	Status       string             `json:"status"`
+	AttemptCount int32              `json:"attempt_count"`
+	NextRetryAt  pgtype.Timestamptz `json:"next_retry_at"`
+	Payload      []byte             `json:"payload"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 }

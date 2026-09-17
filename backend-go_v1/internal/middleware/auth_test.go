@@ -16,12 +16,13 @@ import (
 )
 
 type stubAPIKeyService struct {
-	key db.ApiKey
-	err error
+	key         db.ApiKey
+	rpmOverride *int
+	err         error
 }
 
-func (s *stubAPIKeyService) Validate(_ context.Context, _ string) (db.ApiKey, error) {
-	return s.key, s.err
+func (s *stubAPIKeyService) Validate(_ context.Context, _ string) (db.ApiKey, *int, error) {
+	return s.key, s.rpmOverride, s.err
 }
 
 func TestRequireAPIKey_MissingHeader(t *testing.T) {
@@ -84,3 +85,4 @@ func TestRequireAPIKey_UnexpectedDBError_Returns500(t *testing.T) {
 
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 }
+
